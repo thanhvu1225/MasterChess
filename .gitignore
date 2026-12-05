@@ -1,0 +1,25 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.*
+
+# Build outputs
+dist
+dist-ssr
+*.local
+
+# Engine binary copies (copied from node_modules/stockfish during build/prepare)
+public/engine/*.wasm
+public/engine/*.js
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor & OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
