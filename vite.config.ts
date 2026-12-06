@@ -18,6 +18,11 @@ export default defineConfig(({ mode }) => {
             'User-Agent': 'MasterChessAnalyzer/1.0 (https://github.com/thanhvu1225/MasterChess)',
           },
         },
+        '/lichess-api': {
+          target: 'https://lichess.org/api',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/lichess-api/, ''),
+        },
       },
     },
     build: {

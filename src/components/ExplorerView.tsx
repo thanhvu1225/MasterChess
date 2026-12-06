@@ -22,11 +22,13 @@ import type {
   ChessComGame,
   ChessComProfile,
   ChessComStats,
+  GameSource,
   Language,
   ParsedGame,
   RatingStat,
 } from '../types/chess';
 import { FEATURED_GRANDMASTERS } from '../data/grandmasters';
+import { FEATURED_LICHESS_PLAYERS } from '../utils/lichessApi';
 import { parseEcoUrlName, translateOpeningName } from '../data/openings';
 import {
   countryCodeToFlag,
@@ -43,9 +45,11 @@ import { PlayerAnalyticsPanel } from './PlayerAnalyticsPanel';
 
 interface ExplorerViewProps {
   lang: Language;
+  source: GameSource;
+  onChangeSource: (src: GameSource) => void;
   usernameInput: string;
   onUsernameInputChange: (val: string) => void;
-  onSearchPlayer: (username: string) => void;
+  onSearchPlayer: (username: string, overrideSource?: GameSource) => void;
   recentSearches: string[];
   profile: ChessComProfile | null;
   stats: ChessComStats | null;
@@ -145,6 +149,8 @@ const RatingCard: React.FC<{
 
 export const ExplorerView: React.FC<ExplorerViewProps> = ({
   lang,
+  source,
+  onChangeSource,
   usernameInput,
   onUsernameInputChange,
   onSearchPlayer,
@@ -239,17 +245,45 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Search Hero */}
       <section className="rounded-2xl bg-gradient-to-br from-[#302e2b] via-[#2a2825] to-[#211f1c] border border-[#3d3a36] p-5 sm:p-7 shadow-xl">
-        <div className="max-w-3xl space-y-2 mb-5">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#81b64c]/15 border border-[#81b64c]/30 text-[#9fd16b] text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Stockfish 17.1 NNUE · Chess.com Game Review</span>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-5">
+          <div className="max-w-3xl space-y-2">
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#81b64c]/15 border border-[#81b64c]/30 text-[#9fd16b] text-xs font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Stockfish 17.1 NNUE · Chess.com & Lichess Game Review</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+              {lang === 'vi'
+                ? 'Phân tích ván đấu Kiện tướng chuẩn Chess.com'
+                : 'Chess.com-Style Grandmaster Game Review'}
+            </h1>
+            <p className="text-sm sm:text-[15px] text-[#b8b4ad]">{t.appTagline}</p>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            {lang === 'vi'
-              ? 'Phân tích ván đấu Kiện tướng chuẩn Chess.com'
-              : 'Chess.com-Style Grandmaster Game Review'}
-          </h1>
-          <p className="text-sm sm:text-[15px] text-[#b8b4ad]">{t.appTagline}</p>
+
+          {/* Source Switcher: Chess.com <-> Lichess.org */}
+          <div className="inline-flex rounded-xl bg-[#1a1816] p-1 border border-[#3d3a36] self-start shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeSource('chesscom')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                source === 'chesscom'
+                  ? 'bg-[#81b64c] text-white shadow-sm'
+                  : 'text-[#a6a29c] hover:text-white'
+              }`}
+            >
+              Chess.com
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeSource('lichess')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                source === 'lichess'
+                  ? 'bg-[#e7e5e4] text-[#1c1a18] shadow-sm'
+                  : 'text-[#a6a29c] hover:text-white'
+              }`}
+            >
+              Lichess.org
+            </button>
+          </div>
         </div>
 
         {/* Search Form */}
@@ -260,7 +294,13 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
               type="text"
               value={usernameInput}
               onChange={(e) => onUsernameInputChange(e.target.value)}
-              placeholder={t.searchPlaceholder}
+              placeholder={
+                source === 'lichess'
+                  ? lang === 'vi'
+                    ? 'Nhập tên tài khoản Lichess (vd: DrNykterstein, Liem_Chess, Alireza2003...)'
+                    : 'Enter Lichess username (e.g. DrNykterstein, Alireza2003, EricRosen...)'
+                  : t.searchPlaceholder
+              }
               className="w-full h-12 pl-10 pr-4 rounded-xl bg-[#1c1a18] border border-[#45423d] focus:border-[#81b64c] focus:ring-2 focus:ring-[#81b64c]/25 focus:outline-none text-sm sm:text-base text-white placeholder:text-[#78746d] transition"
             />
           </div>
@@ -290,13 +330,13 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
         <div className="mt-4 space-y-2.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-semibold text-[#8d8983] mr-1">{t.popularGms}</span>
-            {FEATURED_GRANDMASTERS.map((gm) => {
+            {(source === 'lichess' ? FEATURED_LICHESS_PLAYERS : FEATURED_GRANDMASTERS).map((gm) => {
               const active = profile?.username.toLowerCase() === gm.username.toLowerCase();
               return (
                 <button
                   key={gm.username}
                   type="button"
-                  onClick={() => onSearchPlayer(gm.username)}
+                  onClick={() => onSearchPlayer(gm.username, source)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                     active
                       ? 'bg-[#81b64c]/20 border-[#81b64c] text-white'
@@ -435,63 +475,71 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
             {/* Toolbar: Archive Month Selector + Mode/Result/Text Filters */}
             <div className="p-4 border-b border-[#383531] bg-[#24221f] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <div className="inline-flex items-center rounded-lg bg-[#1c1a18] border border-[#3d3a36] overflow-hidden">
-                  <button
-                    type="button"
-                    disabled={selectedArchiveIdx >= archives.length - 1 || loadingGames}
-                    onClick={() => onSelectArchiveIdx(selectedArchiveIdx + 1)}
-                    className="p-2 text-[#b8b4ad] hover:text-white hover:bg-[#302e2b] disabled:opacity-30 transition cursor-pointer"
-                    title="Tháng trước"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
+                {source === 'chesscom' ? (
+                  <>
+                    <div className="inline-flex items-center rounded-lg bg-[#1c1a18] border border-[#3d3a36] overflow-hidden">
+                      <button
+                        type="button"
+                        disabled={selectedArchiveIdx >= archives.length - 1 || loadingGames}
+                        onClick={() => onSelectArchiveIdx(selectedArchiveIdx + 1)}
+                        className="p-2 text-[#b8b4ad] hover:text-white hover:bg-[#302e2b] disabled:opacity-30 transition cursor-pointer"
+                        title="Tháng trước"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
 
-                  <div className="flex items-center gap-1.5 px-2.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#81b64c]" />
-                    <select
-                      value={selectedArchiveIdx}
-                      onChange={(e) => onSelectArchiveIdx(Number(e.target.value))}
-                      disabled={archives.length === 0 || loadingGames}
-                      className="bg-transparent text-xs sm:text-sm font-bold text-white focus:outline-none cursor-pointer py-1.5"
-                    >
-                      {archives.map((a, idx) => (
-                        <option key={a.key} value={idx} className="bg-[#211f1c] text-white">
-                          {a.month}/{a.year}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      <div className="flex items-center gap-1.5 px-2.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#81b64c]" />
+                        <select
+                          value={selectedArchiveIdx}
+                          onChange={(e) => onSelectArchiveIdx(Number(e.target.value))}
+                          disabled={archives.length === 0 || loadingGames}
+                          className="bg-transparent text-xs sm:text-sm font-bold text-white focus:outline-none cursor-pointer py-1.5"
+                        >
+                          {archives.map((a, idx) => (
+                            <option key={a.key} value={idx} className="bg-[#211f1c] text-white">
+                              {a.month}/{a.year}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
 
-                  <button
-                    type="button"
-                    disabled={selectedArchiveIdx <= 0 || loadingGames}
-                    onClick={() => onSelectArchiveIdx(selectedArchiveIdx - 1)}
-                    className="p-2 text-[#b8b4ad] hover:text-white hover:bg-[#302e2b] disabled:opacity-30 transition cursor-pointer"
-                    title="Tháng sau"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
+                      <button
+                        type="button"
+                        disabled={selectedArchiveIdx <= 0 || loadingGames}
+                        onClick={() => onSelectArchiveIdx(selectedArchiveIdx - 1)}
+                        className="p-2 text-[#b8b4ad] hover:text-white hover:bg-[#302e2b] disabled:opacity-30 transition cursor-pointer"
+                        title="Tháng sau"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
 
-                <span className="text-xs font-medium text-[#8d8983] px-1">
-                  {filteredGames.length} / {games.length} {t.totalGamesInMonth}
-                  {loadedMonthsCount > 1 && (
-                    <span className="ml-1 text-[#96bc4b] font-bold">
-                      ({loadedMonthsCount} {lang === 'vi' ? 'tháng' : 'mos'})
+                    <span className="text-xs font-medium text-[#8d8983] px-1">
+                      {filteredGames.length} / {games.length} {t.totalGamesInMonth}
+                      {loadedMonthsCount > 1 && (
+                        <span className="ml-1 text-[#96bc4b] font-bold">
+                          ({loadedMonthsCount} {lang === 'vi' ? 'tháng' : 'mos'})
+                        </span>
+                      )}
                     </span>
-                  )}
-                </span>
 
-                {selectedArchiveIdx + loadedMonthsCount < archives.length && (
-                  <button
-                    type="button"
-                    disabled={loadingGames}
-                    onClick={onLoadMoreMonth}
-                    className="px-2.5 py-1 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] disabled:opacity-40 border border-[#45423d] text-[11px] font-semibold text-[#e7e5e4] inline-flex items-center gap-1 transition cursor-pointer"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5 text-[#81b64c]" />
-                    <span>{lang === 'vi' ? '+ Gộp tháng trước' : '+ Load Prev Month'}</span>
-                  </button>
+                    {selectedArchiveIdx + loadedMonthsCount < archives.length && (
+                      <button
+                        type="button"
+                        disabled={loadingGames}
+                        onClick={onLoadMoreMonth}
+                        className="px-2.5 py-1 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] disabled:opacity-40 border border-[#45423d] text-[11px] font-semibold text-[#e7e5e4] inline-flex items-center gap-1 transition cursor-pointer"
+                      >
+                        <PlusCircle className="w-3.5 h-3.5 text-[#81b64c]" />
+                        <span>{lang === 'vi' ? '+ Gộp tháng trước' : '+ Load Prev Month'}</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1c1a18] border border-[#3d3a36] text-xs font-bold text-white">
+                    <span>Lichess · {filteredGames.length} / {games.length} {lang === 'vi' ? 'ván gần nhất' : 'recent games'}</span>
+                  </span>
                 )}
               </div>
 
@@ -572,7 +620,7 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
             </div>
 
             {/* Games List */}
-            {archives.length === 0 ? (
+            {source === 'chesscom' && archives.length === 0 ? (
               <div className="p-10 text-center text-sm text-[#a6a29c]">{t.noArchive}</div>
             ) : loadingGames ? (
               <div className="p-12 flex flex-col items-center justify-center gap-3 text-[#b8b4ad]">

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Crown, FileText, Github, Globe, Search } from 'lucide-react';
+import { Bookmark, Crown, FileText, Github, Globe, Search, Swords } from 'lucide-react';
 import type {
   BoardThemeId,
   ChessComGame,
   ChessComProfile,
   ChessComStats,
+  GameSource,
   Language,
   ParsedGame,
 } from './types/chess';
@@ -18,6 +19,7 @@ import {
   getRecentSearches,
   type GameArchiveMonth,
 } from './utils/chessComApi';
+import { fetchLichessProfileAndStats, fetchLichessRecentGames } from './utils/lichessApi';
 import { parsePgnGame } from './utils/pgnParser';
 import { getSavedLibrary, type SavedGameRecord } from './utils/savedLibrary';
 import { UI_TEXT } from './utils/i18n';
@@ -25,14 +27,16 @@ import { ExplorerView } from './components/ExplorerView';
 import { GameAnalysisView } from './components/GameAnalysisView';
 import { PastePgnModal } from './components/PastePgnModal';
 import { SavedLibraryView } from './components/SavedLibraryView';
+import { FreeBoardView } from './components/FreeBoardView';
 
-type TopView = 'explorer' | 'library';
+type TopView = 'explorer' | 'library' | 'sandbox';
 
 export function App() {
   const [lang, setLang] = useState<Language>('vi');
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>('classic');
   const [pgnModalOpen, setPgnModalOpen] = useState(false);
   const [topView, setTopView] = useState<TopView>('explorer');
+  const [source, setSource] = useState<GameSource>('chesscom');
   const [savedLibrary, setSavedLibrary] = useState<SavedGameRecord[]>(() => getSavedLibrary());
 
   // Player lookup state
@@ -98,9 +102,10 @@ export function App() {
   }, [selectedArchiveIdx, loadedMonthsCount, archives, loadingGames]);
 
   const handleSearchPlayer = useCallback(
-    async (rawUsername: string) => {
+    async (rawUsername: string, overrideSource?: GameSource) => {
       const username = rawUsername.trim();
       if (!username) return;
+      const targetSource = overrideSource ?? source;
 
       setUsernameInput(username);
       setTopView('explorer');
@@ -114,6 +119,22 @@ export function App() {
       setLoadedMonthsCount(1);
 
       try {
+        if (targetSource === 'lichess') {
+          const { profile: lp, stats: ls } = await fetchLichessProfileAndStats(username);
+          setProfile(lp);
+          setStats(ls);
+          setRecentSearches(addRecentSearch(lp.username));
+          setLoadingProfile(false);
+          setLoadingGames(true);
+          try {
+            const recent = await fetchLichessRecentGames(lp.username, 50);
+            setGames(recent);
+          } finally {
+            setLoadingGames(false);
+          }
+          return;
+        }
+
         const [prof, st, arch] = await Promise.all([
           fetchPlayerProfile(username),
           fetchPlayerStats(username).catch(() => null),
@@ -133,14 +154,21 @@ export function App() {
         setProfile(null);
         setStats(null);
         setLoadingProfile(false);
+        setLoadingGames(false);
         if (err instanceof ChessApiError && err.code === 'NOT_FOUND') {
-          setError(UI_TEXT[lang].playerNotFound);
+          setError(
+            targetSource === 'lichess'
+              ? lang === 'vi'
+                ? 'Không tìm thấy tài khoản này trên Lichess.org.'
+                : 'Player not found on Lichess.org.'
+              : UI_TEXT[lang].playerNotFound
+          );
         } else {
           setError(UI_TEXT[lang].rateLimitError);
         }
       }
     },
-    [lang, loadMonthGames]
+    [source, lang, loadMonthGames]
   );
 
   const handleSelectArchiveIdx = (idx: number) => {
@@ -171,8 +199,10 @@ export function App() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const initialPlayer = params.get('player');
+    const srcParam = params.get('source') === 'lichess' ? 'lichess' : 'chesscom';
     if (initialPlayer) {
-      handleSearchPlayer(initialPlayer);
+      setSource(srcParam);
+      handleSearchPlayer(initialPlayer, srcParam);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -227,6 +257,22 @@ export function App() {
                 type="button"
                 onClick={() => {
                   setActiveGame(null);
+                  setTopView('sandbox');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  !activeGame && topView === 'sandbox'
+                    ? 'bg-[#35322e] text-white'
+                    : 'text-[#9e9b95] hover:text-white'
+                }`}
+              >
+                <Swords className="w-3.5 h-3.5 text-[#81b64c]" />
+                <span>{lang === 'vi' ? 'Bàn cờ tự do' : 'Sandbox'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGame(null);
                   refreshLibrary();
                   setTopView('library');
                 }}
@@ -248,7 +294,19 @@ export function App() {
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveGame(null);
+                setTopView(topView === 'sandbox' ? 'explorer' : 'sandbox');
+              }}
+              className="md:hidden p-2 rounded-lg bg-[#302e2b] border border-[#45423d] text-[#81b64c] cursor-pointer"
+              title={lang === 'vi' ? 'Bàn cờ tự do' : 'Sandbox'}
+            >
+              <Swords className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -321,6 +379,15 @@ export function App() {
                 : undefined
             }
           />
+        ) : topView === 'sandbox' ? (
+          <FreeBoardView
+            lang={lang}
+            themeId={boardTheme}
+            onRunFullReview={(g) => {
+              setActiveGameIdx(-1);
+              setActiveGame(g);
+            }}
+          />
         ) : topView === 'library' ? (
           <SavedLibraryView
             records={savedLibrary}
@@ -335,6 +402,15 @@ export function App() {
         ) : (
           <ExplorerView
             lang={lang}
+            source={source}
+            onChangeSource={(src) => {
+              setSource(src);
+              setProfile(null);
+              setStats(null);
+              setGames([]);
+              setArchives([]);
+              setError(null);
+            }}
             usernameInput={usernameInput}
             onUsernameInputChange={setUsernameInput}
             onSearchPlayer={handleSearchPlayer}

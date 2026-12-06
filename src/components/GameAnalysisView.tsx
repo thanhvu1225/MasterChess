@@ -27,6 +27,7 @@ import {
   Repeat,
   ShieldAlert,
   Star,
+  Target,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -62,6 +63,7 @@ import { EvalGraph } from './EvalGraph';
 import { ReviewSummary } from './ReviewSummary';
 import { MoveList } from './MoveList';
 import { ShortcutsModal } from './ShortcutsModal';
+import { MistakeDrillsPanel, type DrillSideFilter } from './MistakeDrillsPanel';
 
 interface GameAnalysisViewProps {
   game: ParsedGame;
@@ -78,7 +80,7 @@ interface GameAnalysisViewProps {
   };
 }
 
-type StudioTab = 'review' | 'moves' | 'analysis';
+type StudioTab = 'review' | 'moves' | 'analysis' | 'drills';
 type PlaySpeed = 0.5 | 1 | 2;
 
 interface VariationStep {
@@ -137,6 +139,14 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [retryFeedback, setRetryFeedback] = useState<'prompt' | 'success' | 'fail' | null>(null);
   const [retryHintSquare, setRetryHintSquare] = useState<string | null>(null);
 
+  // v1.3 Mistake Drills state
+  const [drillSideFilter, setDrillSideFilter] = useState<DrillSideFilter>('both');
+  const [drillIdx, setDrillIdx] = useState<number>(0);
+  const [drillSolvedPlies, setDrillSolvedPlies] = useState<Set<number>>(new Set());
+  const [drillStatus, setDrillStatus] = useState<'idle' | 'prompt' | 'checking' | 'solved' | 'wrong' | 'revealed'>('prompt');
+  const [drillAttemptStep, setDrillAttemptStep] = useState<VariationStep | null>(null);
+  const [drillHintSquare, setDrillHintSquare] = useState<string | null>(null);
+
   // Live MultiPV Engine + Threat state
   const [liveLines, setLiveLines] = useState<EngineLine[]>([]);
   const [liveDepth, setLiveDepth] = useState<number>(0);
@@ -162,6 +172,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     setAutoPlaying(false);
     setThreatArrow(null);
     setStarred(isGameStarred(game.id));
+    setDrillIdx(0);
+    setDrillSolvedPlies(new Set());
+    setDrillStatus('prompt');
+    setDrillAttemptStep(null);
+    setDrillHintSquare(null);
   }, [game.id, game.perspective]);
 
   // Run or load cached Game Review (with live streaming partial updates!)
@@ -226,6 +241,33 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
   const inVariation = variationBasePly !== null;
   const retryMode = retryTargetPly !== null;
+  const inDrills = activeTab === 'drills';
+
+  const drillList = useMemo(() => {
+    if (!review) return [];
+    return review.moves.filter((m) => {
+      const isErr =
+        m.classification === 'blunder' ||
+        m.classification === 'mistake' ||
+        m.classification === 'miss';
+      if (!isErr) return false;
+      if (drillSideFilter !== 'both' && m.color !== drillSideFilter) return false;
+      return true;
+    });
+  }, [review, drillSideFilter]);
+
+  const activeDrill = inDrills ? drillList[drillIdx] : undefined;
+
+  // Keep orientation aligned to moving side whenever entering/switching a drill
+  useEffect(() => {
+    if (inDrills && activeDrill) {
+      setOrientation(activeDrill.color);
+      setDrillAttemptStep(null);
+      setDrillHintSquare(null);
+      setDrillStatus(drillSolvedPlies.has(activeDrill.ply) ? 'solved' : 'prompt');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inDrills, activeDrill?.ply]);
 
   const exitVariation = useCallback(() => {
     setVariationBasePly(null);
@@ -238,6 +280,9 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   }, []);
 
   const activeFen = useMemo(() => {
+    if (inDrills && activeDrill) {
+      return drillAttemptStep ? drillAttemptStep.fen : activeDrill.fenBefore;
+    }
     if (inVariation) {
       if (variationIdx > 0 && variationSteps[variationIdx - 1]) {
         return variationSteps[variationIdx - 1].fen;
@@ -249,9 +294,17 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     return currentPly === 0
       ? game.initialFen
       : game.moves[currentPly - 1]?.fenAfter || game.initialFen;
-  }, [inVariation, variationIdx, variationSteps, variationBasePly, currentPly, game]);
+  }, [inDrills, activeDrill, drillAttemptStep, inVariation, variationIdx, variationSteps, variationBasePly, currentPly, game]);
 
   const activeLastMove = useMemo(() => {
+    if (inDrills && activeDrill) {
+      if (drillAttemptStep) return { from: drillAttemptStep.from, to: drillAttemptStep.to };
+      if (activeDrill.ply >= 2) {
+        const prev = game.moves[activeDrill.ply - 2];
+        return prev ? { from: prev.from, to: prev.to } : null;
+      }
+      return null;
+    }
     if (inVariation) {
       if (variationIdx > 0 && variationSteps[variationIdx - 1]) {
         const s = variationSteps[variationIdx - 1];
@@ -301,6 +354,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const needLiveEngine =
     !blindMode &&
     !retryMode &&
+    !inDrills &&
     (activeTab === 'analysis' ||
       inVariation ||
       showLiveStrip ||
@@ -407,6 +461,20 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
   // Unified Board Arrows: Multi-arrows / Current Hint / Threat Arrow / Mistake Best Move
   const boardArrows: BoardArrow[] = useMemo(() => {
+    if (inDrills && activeDrill) {
+      if ((drillStatus === 'revealed' || drillStatus === 'solved') && activeDrill.bestMoveUci.length >= 4) {
+        return [
+          {
+            from: activeDrill.bestMoveUci.slice(0, 2),
+            to: activeDrill.bestMoveUci.slice(2, 4),
+            color: '#81b64c',
+            opacity: 0.88,
+            label: activeDrill.bestMoveSan || undefined,
+          },
+        ];
+      }
+      return [];
+    }
     if (blindMode) return [];
     if (retryMode && retryFeedback !== 'success') return [];
 
@@ -485,6 +553,9 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
     return out;
   }, [
+    inDrills,
+    activeDrill,
+    drillStatus,
     blindMode,
     retryMode,
     retryFeedback,
@@ -500,12 +571,12 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   ]);
 
   const moveBadge = useMemo(() => {
-    if (blindMode || inVariation || !activeAnalyzedMove) return null;
+    if (blindMode || inVariation || inDrills || !activeAnalyzedMove) return null;
     return {
       square: activeAnalyzedMove.to,
       classification: activeAnalyzedMove.classification,
     };
-  }, [blindMode, inVariation, activeAnalyzedMove]);
+  }, [blindMode, inVariation, inDrills, activeAnalyzedMove]);
 
   // Navigation helpers
   const goToPly = useCallback(
@@ -641,8 +712,48 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
       setVariationAutoPlaying(false);
       setRetryHintSquare(null);
+      setDrillHintSquare(null);
       soundEngine.playMoveSound(res.san, res.flags);
       const uci = `${res.from}${res.to}${res.promotion || ''}`;
+
+      // v1.3 Mistake Drills validation!
+      if (inDrills && activeDrill) {
+        const attempt: VariationStep = {
+          fen: chess.fen(),
+          san: res.san,
+          from: res.from,
+          to: res.to,
+          flags: res.flags,
+        };
+        setDrillAttemptStep(attempt);
+
+        if (uci.toLowerCase() === activeDrill.bestMoveUci.toLowerCase()) {
+          setDrillStatus('solved');
+          setDrillSolvedPlies((prev) => new Set(prev).add(activeDrill.ply));
+          soundEngine.playBrilliant();
+          return true;
+        }
+
+        setDrillStatus('checking');
+        liveEngine
+          .evaluatePosition(chess.fen(), { depth: 12, multiPv: 1 })
+          .then((evalRes) => {
+            const score = evalRes.lines[0]?.score;
+            if (!score) return;
+            const winAfter = evalToWinProbability(score, activeDrill.color);
+            const drop = Math.max(0, activeDrill.winProbBefore - winAfter);
+            if (drop <= 3.5) {
+              setDrillStatus('solved');
+              setDrillSolvedPlies((prev) => new Set(prev).add(activeDrill.ply));
+              soundEngine.playBrilliant();
+            } else {
+              setDrillStatus('wrong');
+            }
+          })
+          .catch(() => setDrillStatus('wrong'));
+
+        return true;
+      }
 
       if (retryMode && retryTargetPly !== null && review) {
         const targetMove = review.moves[retryTargetPly - 1];
@@ -710,7 +821,19 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       }
       return true;
     },
-    [activeFen, retryMode, retryTargetPly, review, inVariation, currentPly, game.moves, variationSteps, variationIdx]
+    [
+      activeFen,
+      inDrills,
+      activeDrill,
+      retryMode,
+      retryTargetPly,
+      review,
+      inVariation,
+      currentPly,
+      game.moves,
+      variationSteps,
+      variationIdx,
+    ]
   );
 
   // Coach actions: Retry Move, Hint Source Piece, Play Best Follow-up, Play Refutation
@@ -1046,7 +1169,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   themeId={themeId}
                   lastMove={activeLastMove}
                   moveBadge={moveBadge}
-                  highlightSquare={retryHintSquare}
+                  highlightSquare={inDrills ? drillHintSquare : retryHintSquare}
                   arrows={boardArrows}
                   interactive={true}
                   onMove={handleBoardMove}
@@ -1476,12 +1599,13 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           )}
 
           {/* Studio Tab Switcher */}
-          <div className="grid grid-cols-3 border-b border-[#383531] bg-[#211f1c]">
+          <div className="grid grid-cols-4 border-b border-[#383531] bg-[#211f1c]">
             {(
               [
                 ['review', t.tabReview, BarChart3],
                 ['moves', t.tabMoves, ListOrdered],
                 ['analysis', t.tabAnalysis, Cpu],
+                ['drills', lang === 'vi' ? 'Luyện tập' : 'Drills', Target],
               ] as const
             ).map(([tabId, label, Icon]) => {
               const active = activeTab === tabId;
@@ -1490,14 +1614,14 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   key={tabId}
                   type="button"
                   onClick={() => setActiveTab(tabId)}
-                  className={`py-2.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 border-b-2 transition cursor-pointer ${
+                  className={`py-2.5 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-1 border-b-2 transition cursor-pointer ${
                     active
                       ? 'border-[#81b64c] text-white bg-[#2a2825]'
                       : 'border-transparent text-[#96918a] hover:text-white hover:bg-[#282623]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
@@ -1505,8 +1629,8 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
           {/* Panel Body */}
           <div className="p-3.5 sm:p-4 space-y-3.5 overflow-y-auto max-h-[760px]">
-            {/* Coach Commentary Card (Hidden in Blind Mode to avoid spoilers) */}
-            {!blindMode && (
+            {/* Coach Commentary Card (Hidden in Blind Mode & Drills Mode to avoid spoilers) */}
+            {!blindMode && !inDrills && (
               <CoachCard
                 move={activeAnalyzedMove}
                 isAnalyzing={isAnalyzing}
@@ -1558,12 +1682,61 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
             )}
 
             {/* Advantage Eval Graph */}
-            {review && !inVariation && !blindMode && (
+            {review && !inVariation && !blindMode && !inDrills && (
               <EvalGraph
                 moves={review.moves}
                 currentPly={currentPly}
                 onSelectPly={(p) => goToPly(p, true)}
                 lang={lang}
+              />
+            )}
+
+            {/* TAB 4: Mistake Drills Trainer */}
+            {activeTab === 'drills' && (
+              <MistakeDrillsPanel
+                lang={lang}
+                drills={drillList}
+                sideFilter={drillSideFilter}
+                onChangeSideFilter={(f) => {
+                  setDrillSideFilter(f);
+                  setDrillIdx(0);
+                  setDrillAttemptStep(null);
+                  setDrillHintSquare(null);
+                  setDrillStatus('prompt');
+                }}
+                activeIndex={drillIdx}
+                solvedPlies={drillSolvedPlies}
+                status={drillStatus}
+                lastAttemptSan={drillAttemptStep?.san}
+                onSelectDrill={(idx) => {
+                  setDrillIdx(idx);
+                  setDrillAttemptStep(null);
+                  setDrillHintSquare(null);
+                }}
+                onHintPiece={() => {
+                  if (activeDrill?.bestMoveUci && activeDrill.bestMoveUci.length >= 2) {
+                    setDrillAttemptStep(null);
+                    setDrillStatus('prompt');
+                    setDrillHintSquare(activeDrill.bestMoveUci.slice(0, 2));
+                  }
+                }}
+                onRevealAnswer={() => {
+                  setDrillAttemptStep(null);
+                  setDrillHintSquare(null);
+                  setDrillStatus('revealed');
+                }}
+                onRetryCurrent={() => {
+                  setDrillAttemptStep(null);
+                  setDrillHintSquare(null);
+                  setDrillStatus('prompt');
+                }}
+                onResetAll={() => {
+                  setDrillSolvedPlies(new Set());
+                  setDrillIdx(0);
+                  setDrillAttemptStep(null);
+                  setDrillHintSquare(null);
+                  setDrillStatus('prompt');
+                }}
               />
             )}
 
