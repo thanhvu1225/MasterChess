@@ -1,8 +1,6 @@
-name: Deploy Master Chess to GitHub Pages
+name: Deploy Master Chess to GitHub Pages (Manual)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
