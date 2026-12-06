@@ -72,9 +72,12 @@ interface ChessBoardProps {
   themeId: BoardThemeId;
   lastMove?: { from: string; to: string } | null;
   moveBadge?: { square: string; classification: MoveClassification } | null;
+  highlightSquare?: string | null;
   arrows?: BoardArrow[];
   interactive?: boolean;
+  showCoordinates?: boolean;
   onMove?: (from: string, to: string, promotion?: string) => boolean;
+  onWheelStep?: (direction: 1 | -1) => void;
 }
 
 function squareToCoords(square: string, orientation: 'w' | 'b'): { x: number; y: number } {
@@ -91,12 +94,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   themeId,
   lastMove,
   moveBadge,
+  highlightSquare,
   arrows = [],
   interactive = true,
+  showCoordinates = true,
   onMove,
+  onWheelStep,
 }) => {
   const theme = BOARD_THEMES[themeId] || BOARD_THEMES.classic;
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const lastWheelAtRef = useRef<number>(0);
 
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [dragState, setDragState] = useState<{
@@ -292,11 +299,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   const allArrows = [...arrows, ...userArrows];
 
+  const handleWheel = (e: React.WheelEvent) => {
+    if (!onWheelStep || Math.abs(e.deltaY) < 4) return;
+    const now = performance.now();
+    if (now - lastWheelAtRef.current < 85) return;
+    lastWheelAtRef.current = now;
+    onWheelStep(e.deltaY > 0 ? 1 : -1);
+  };
+
   return (
     <div
       ref={boardRef}
       className="relative aspect-square w-full select-none rounded-md overflow-hidden shadow-[0_12px_36px_rgba(0,0,0,0.45)] touch-none"
       onContextMenu={(e) => e.preventDefault()}
+      onWheel={handleWheel}
       onPointerMove={handleBoardPointerMove}
       onPointerUp={handleBoardPointerUp}
       onPointerLeave={() => {
@@ -351,8 +367,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   />
                 )}
 
+                {/* Hint source-piece pulsing ring (for Retry Move & Mistake Drills) */}
+                {highlightSquare === sq && (
+                  <div className="absolute inset-[4%] rounded-full border-[4px] border-[#f7c631] shadow-[0_0_12px_rgba(247,198,49,0.85)] animate-pulse pointer-events-none z-20" />
+                )}
+
                 {/* Rank coordinate on left column */}
-                {colIdx === 0 && (
+                {showCoordinates && colIdx === 0 && (
                   <span
                     className="absolute top-[2px] left-[3px] text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none"
                     style={{ color: coordColor }}
@@ -362,7 +383,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 )}
 
                 {/* File coordinate on bottom row */}
-                {rowIdx === 7 && (
+                {showCoordinates && rowIdx === 7 && (
                   <span
                     className="absolute bottom-[2px] right-[3px] text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none"
                     style={{ color: coordColor }}
@@ -447,14 +468,41 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             ].join(' ');
 
             return (
-              <polygon
-                key={`${arrow.from}-${arrow.to}-${idx}`}
-                points={points}
-                fill={arrow.color}
-                fillOpacity={arrow.opacity ?? 0.82}
-                stroke="rgba(0,0,0,0.22)"
-                strokeWidth="0.25"
-              />
+              <g key={`${arrow.from}-${arrow.to}-${idx}`}>
+                <polygon
+                  points={points}
+                  fill={arrow.color}
+                  fillOpacity={arrow.opacity ?? 0.82}
+                  stroke="rgba(0,0,0,0.22)"
+                  strokeWidth="0.25"
+                />
+                {arrow.label && (
+                  <g transform={`translate(${(sx + tipX) / 2}, ${(sy + tipY) / 2})`}>
+                    <rect
+                      x="-3.8"
+                      y="-2.3"
+                      width="7.6"
+                      height="4.6"
+                      rx="1.2"
+                      fill="#1c1a18"
+                      fillOpacity="0.93"
+                      stroke={arrow.color}
+                      strokeWidth="0.45"
+                    />
+                    <text
+                      x="0"
+                      y="1.05"
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize="2.7"
+                      fontWeight="800"
+                      fontFamily="Inter, system-ui, sans-serif"
+                    >
+                      {arrow.label}
+                    </text>
+                  </g>
+                )}
+              </g>
             );
           })}
         </svg>

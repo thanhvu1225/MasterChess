@@ -253,4 +253,8 @@ export interface BoardArrow {
   to: string;
   color: string;
   opacity?: number;
+  label?: string;
 }
+
+export type GameSource = 'chesscom' | 'lichess';
+

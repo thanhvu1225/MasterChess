@@ -18,6 +18,7 @@ import {
   getRecentSearches,
   type GameArchiveMonth,
 } from './utils/chessComApi';
+import { parsePgnGame } from './utils/pgnParser';
 import { UI_TEXT } from './utils/i18n';
 import { ExplorerView } from './components/ExplorerView';
 import { GameAnalysisView } from './components/GameAnalysisView';
@@ -42,6 +43,7 @@ export function App() {
 
   // Selected game for Game Review studio
   const [activeGame, setActiveGame] = useState<ParsedGame | null>(null);
+  const [activeGameIdx, setActiveGameIdx] = useState<number>(-1);
 
   const t = UI_TEXT[lang];
 
@@ -69,6 +71,7 @@ export function App() {
 
       setUsernameInput(username);
       setActiveGame(null);
+      setActiveGameIdx(-1);
       setError(null);
       setLoadingProfile(true);
       setGames([]);
@@ -111,7 +114,25 @@ export function App() {
     loadMonthGames(archives, idx);
   };
 
-  // Update URL hash or read ?player= on first load for convenient sharing
+  const openGameAtIndex = useCallback(
+    (idx: number) => {
+      if (idx < 0 || idx >= games.length) return;
+      const target = games[idx];
+      if (!target || !target.pgn) return;
+      const parsed = parsePgnGame(target.pgn, {
+        chessComGame: target,
+        perspectiveUsername: profile?.username,
+        playerAvatar: profile?.avatar,
+        playerTitle: profile?.title,
+      });
+      if (parsed) {
+        setActiveGameIdx(idx);
+        setActiveGame(parsed);
+      }
+    },
+    [games, profile]
+  );
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const initialPlayer = params.get('player');
@@ -129,7 +150,10 @@ export function App() {
           {/* Brand Logo */}
           <button
             type="button"
-            onClick={() => setActiveGame(null)}
+            onClick={() => {
+              setActiveGame(null);
+              setActiveGameIdx(-1);
+            }}
             className="flex items-center gap-2.5 group cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#81b64c] to-[#5d8a32] flex items-center justify-center shadow-[0_2px_0_#3f6120] group-hover:brightness-110 transition">
@@ -188,7 +212,20 @@ export function App() {
             lang={lang}
             themeId={boardTheme}
             onChangeTheme={setBoardTheme}
-            onBack={() => setActiveGame(null)}
+            onBack={() => {
+              setActiveGame(null);
+              setActiveGameIdx(-1);
+            }}
+            gameListNav={
+              activeGameIdx >= 0 && games.length > 1
+                ? {
+                    currentIndex: activeGameIdx,
+                    total: games.length,
+                    onPrevGame: () => openGameAtIndex(activeGameIdx - 1),
+                    onNextGame: () => openGameAtIndex(activeGameIdx + 1),
+                  }
+                : undefined
+            }
           />
         ) : (
           <ExplorerView
@@ -206,7 +243,11 @@ export function App() {
             loadingProfile={loadingProfile}
             loadingGames={loadingGames}
             error={error}
-            onSelectGame={(g) => setActiveGame(g)}
+            onSelectGame={(g) => {
+              const foundIdx = g.url ? games.findIndex((item) => item.url === g.url) : -1;
+              setActiveGameIdx(foundIdx);
+              setActiveGame(g);
+            }}
             onOpenPgnModal={() => setPgnModalOpen(true)}
           />
         )}
@@ -217,7 +258,10 @@ export function App() {
         isOpen={pgnModalOpen}
         lang={lang}
         onClose={() => setPgnModalOpen(false)}
-        onLoadGame={(g) => setActiveGame(g)}
+        onLoadGame={(g) => {
+          setActiveGameIdx(-1);
+          setActiveGame(g);
+        }}
       />
     </div>
   );

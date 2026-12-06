@@ -10,14 +10,22 @@ import {
   ChevronRight,
   Copy,
   Cpu,
+  EyeOff,
   ExternalLink,
+  Gauge,
+  GitBranch,
+  Keyboard,
+  Lightbulb,
   ListOrdered,
   Loader2,
+  Maximize2,
+  Minimize2,
   Palette,
   Pause,
   Play,
   RefreshCw,
   Repeat,
+  ShieldAlert,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -39,7 +47,7 @@ import {
   getCachedReview,
   type ReviewProgress,
 } from '../engine/gameReviewer';
-import { liveEngine } from '../engine/stockfishService';
+import { buildThreatFen, liveEngine } from '../engine/stockfishService';
 import { computeCapturedFromFen } from '../utils/pgnParser';
 import { soundEngine } from '../utils/sound';
 import { UI_TEXT } from '../utils/i18n';
@@ -50,6 +58,7 @@ import { CoachCard } from './CoachCard';
 import { EvalGraph } from './EvalGraph';
 import { ReviewSummary } from './ReviewSummary';
 import { MoveList } from './MoveList';
+import { ShortcutsModal } from './ShortcutsModal';
 
 interface GameAnalysisViewProps {
   game: ParsedGame;
@@ -57,9 +66,16 @@ interface GameAnalysisViewProps {
   themeId: BoardThemeId;
   onChangeTheme: (id: BoardThemeId) => void;
   onBack: () => void;
+  gameListNav?: {
+    currentIndex: number;
+    total: number;
+    onPrevGame: () => void;
+    onNextGame: () => void;
+  };
 }
 
 type StudioTab = 'review' | 'moves' | 'analysis';
+type PlaySpeed = 0.5 | 1 | 2;
 
 interface VariationStep {
   fen: string;
@@ -75,6 +91,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   themeId,
   onChangeTheme,
   onBack,
+  gameListNav,
 }) => {
   const t = UI_TEXT[lang];
 
@@ -87,6 +104,16 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
   const [copiedType, setCopiedType] = useState<'pgn' | 'fen' | null>(null);
   const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
+  const [playSpeed, setPlaySpeed] = useState<PlaySpeed>(1);
+
+  // v1.1 Convenient Study & Analysis Toggles
+  const [showCurrentHint, setShowCurrentHint] = useState<boolean>(false);
+  const [showThreatArrow, setShowThreatArrow] = useState<boolean>(false);
+  const [showMultiArrows, setShowMultiArrows] = useState<boolean>(false);
+  const [showLiveStrip, setShowLiveStrip] = useState<boolean>(false);
+  const [blindMode, setBlindMode] = useState<boolean>(false);
+  const [focusMode, setFocusMode] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
   // Review state
   const [review, setReview] = useState<GameReviewResult | null>(null);
@@ -98,33 +125,39 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   // Variation / Retry Move state
   const [variationBasePly, setVariationBasePly] = useState<number | null>(null);
   const [variationSteps, setVariationSteps] = useState<VariationStep[]>([]);
-  const [variationIdx, setVariationIdx] = useState<number>(0); // 0 = base position, >0 = steps[idx-1]
+  const [variationIdx, setVariationIdx] = useState<number>(0);
+  const [variationAutoPlaying, setVariationAutoPlaying] = useState<boolean>(false);
   const [retryTargetPly, setRetryTargetPly] = useState<number | null>(null);
   const [retryFeedback, setRetryFeedback] = useState<'prompt' | 'success' | 'fail' | null>(null);
+  const [retryHintSquare, setRetryHintSquare] = useState<string | null>(null);
 
-  // Live MultiPV Engine state (Analysis tab & Variations)
+  // Live MultiPV Engine + Threat state
   const [liveLines, setLiveLines] = useState<EngineLine[]>([]);
   const [liveDepth, setLiveDepth] = useState<number>(0);
   const [liveThinking, setLiveThinking] = useState<boolean>(false);
+  const [threatArrow, setThreatArrow] = useState<{ from: string; to: string; san: string } | null>(
+    null
+  );
 
-  // Sync sound setting
   useEffect(() => {
     soundEngine.setEnabled(soundEnabled);
   }, [soundEnabled]);
 
-  // Reset board view when switching game
   useEffect(() => {
     setOrientation(game.perspective || 'w');
     setCurrentPly(0);
     setVariationBasePly(null);
     setVariationSteps([]);
     setVariationIdx(0);
+    setVariationAutoPlaying(false);
     setRetryTargetPly(null);
     setRetryFeedback(null);
+    setRetryHintSquare(null);
     setAutoPlaying(false);
+    setThreatArrow(null);
   }, [game.id, game.perspective]);
 
-  // Run or load cached Game Review whenever game or depth changes
+  // Run or load cached Game Review (with live streaming partial updates!)
   const startAnalysis = useCallback(
     async (targetDepth: number, forceRefresh = false) => {
       reviewAbortRef.current?.abort();
@@ -142,6 +175,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
       const controller = new AbortController();
       reviewAbortRef.current = controller;
+      setReview(null);
       setIsAnalyzing(true);
       setAnalysisError(null);
       setProgress({ completedPositions: 0, totalPositions: game.moves.length + 1, percent: 0 });
@@ -151,6 +185,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           depth: targetDepth,
           signal: controller.signal,
           onProgress: (p) => setProgress(p),
+          onPartialResult: (partial) => {
+            if (!controller.signal.aborted) {
+              setReview(partial);
+            }
+          },
         });
         if (!controller.signal.aborted) {
           setReview(result);
@@ -184,11 +223,12 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     setVariationBasePly(null);
     setVariationSteps([]);
     setVariationIdx(0);
+    setVariationAutoPlaying(false);
     setRetryTargetPly(null);
     setRetryFeedback(null);
+    setRetryHintSquare(null);
   }, []);
 
-  // Active FEN, last move, captured state
   const activeFen = useMemo(() => {
     if (inVariation) {
       if (variationIdx > 0 && variationSteps[variationIdx - 1]) {
@@ -225,10 +265,16 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     return review.moves[currentPly - 1];
   }, [inVariation, currentPly, review]);
 
+  // Cached engine lines FOR THE CURRENT POSITION (i.e. next move from activeFen!)
+  const cachedNextPositionLines: EngineLine[] = useMemo(() => {
+    if (inVariation || !review) return [];
+    const nextMove = review.moves[currentPly];
+    return nextMove?.topLines ?? [];
+  }, [inVariation, review, currentPly]);
+
   const activeCaptured = useMemo(() => computeCapturedFromFen(activeFen), [activeFen]);
   const activeTurn: 'w' | 'b' = activeFen.split(' ')[1] === 'b' ? 'b' : 'w';
 
-  // Extract latest known White and Black clocks up to currentPly
   const clocksAtPly = useMemo(() => {
     const refPly = inVariation ? variationBasePly ?? 0 : currentPly;
     let wClock: { sec?: number; raw?: string } = {};
@@ -243,86 +289,176 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     return { w: wClock, b: bClock };
   }, [currentPly, inVariation, variationBasePly, game.moves]);
 
-  // Run Live Stockfish MultiPV when on Engine tab or exploring a variation (paused while batch review runs to keep CPU snappy, or runs immediately when batch finishes)
+  // Live MultiPV + Threat detection (runs whenever Analysis tab, Live strip, Hints, Threats, Multi-Arrows, or Variation is active!)
+  const needLiveEngine =
+    !blindMode &&
+    !retryMode &&
+    (activeTab === 'analysis' ||
+      inVariation ||
+      showLiveStrip ||
+      showCurrentHint ||
+      showMultiArrows ||
+      showThreatArrow);
+
   useEffect(() => {
-    const needLive = (activeTab === 'analysis' || inVariation) && !isAnalyzing;
-    if (!needLive) {
+    if (!needLiveEngine) {
       liveEngine.stopCurrent();
       setLiveThinking(false);
+      setThreatArrow(null);
       return;
     }
 
     const controller = new AbortController();
     setLiveThinking(true);
-    setLiveLines([]);
-    setLiveDepth(0);
+    setThreatArrow(null);
+    if (cachedNextPositionLines.length > 0 && !inVariation) {
+      setLiveLines(cachedNextPositionLines);
+      setLiveDepth(cachedNextPositionLines[0]?.depth ?? 0);
+    } else {
+      setLiveLines([]);
+      setLiveDepth(0);
+    }
 
-    liveEngine
-      .evaluatePosition(activeFen, {
-        depth: 18,
-        multiPv: 3,
-        signal: controller.signal,
-        onUpdate: (lines, d) => {
-          if (!controller.signal.aborted) {
-            setLiveLines(lines);
-            setLiveDepth(d);
-          }
-        },
-      })
-      .then((res) => {
+    const targetDepth = activeTab === 'analysis' || showLiveStrip ? 18 : 14;
+    const multiPvCount = showMultiArrows || activeTab === 'analysis' || showLiveStrip ? 3 : 2;
+
+    const runLive = async () => {
+      try {
+        const res = await liveEngine.evaluatePosition(activeFen, {
+          depth: targetDepth,
+          multiPv: multiPvCount,
+          signal: controller.signal,
+          onUpdate: (lines, d) => {
+            if (!controller.signal.aborted) {
+              setLiveLines(lines);
+              setLiveDepth(d);
+            }
+          },
+        });
         if (!controller.signal.aborted) {
           setLiveLines(res.lines);
           setLiveDepth(res.depth);
-          setLiveThinking(false);
         }
-      })
-      .catch(() => {
+
+        // Compute opponent threat arrow sequentially right after main search (~35ms at D11)
+        if (showThreatArrow && !controller.signal.aborted) {
+          const threatFen = buildThreatFen(activeFen);
+          if (threatFen) {
+            const threatRes = await liveEngine.evaluatePosition(threatFen, {
+              depth: 11,
+              multiPv: 1,
+              signal: controller.signal,
+            });
+            if (!controller.signal.aborted && threatRes.bestMoveUci.length >= 4) {
+              setThreatArrow({
+                from: threatRes.bestMoveUci.slice(0, 2),
+                to: threatRes.bestMoveUci.slice(2, 4),
+                san: threatRes.lines[0]?.pvSan[0] || threatRes.bestMoveUci,
+              });
+            }
+          }
+        }
+      } catch {
+        // cancelled cleanly
+      } finally {
         if (!controller.signal.aborted) {
           setLiveThinking(false);
         }
-      });
+      }
+    };
 
+    runLive();
     return () => {
       controller.abort();
     };
-  }, [activeFen, activeTab, inVariation, isAnalyzing]);
+  }, [
+    activeFen,
+    needLiveEngine,
+    activeTab,
+    inVariation,
+    showLiveStrip,
+    showMultiArrows,
+    showThreatArrow,
+    cachedNextPositionLines,
+  ]);
 
-  // Active evaluation score for EvalBar
+  const effectiveLiveLines =
+    liveLines.length > 0 ? liveLines : !inVariation ? cachedNextPositionLines : [];
+
   const activeEvalScore: EvalScore | undefined = useMemo(() => {
     if (inVariation) {
-      return liveLines[0]?.score;
+      return effectiveLiveLines[0]?.score;
     }
-    if (activeTab === 'analysis' && liveLines[0]?.score && !isAnalyzing) {
-      return liveLines[0].score;
+    if ((activeTab === 'analysis' || showLiveStrip) && effectiveLiveLines[0]?.score) {
+      return effectiveLiveLines[0].score;
     }
-    if (!review) return undefined;
+    if (!review) return effectiveLiveLines[0]?.score;
     if (currentPly === 0) return review.moves[0]?.evalBefore;
     return review.moves[currentPly - 1]?.evalAfter;
-  }, [inVariation, liveLines, activeTab, isAnalyzing, review, currentPly]);
+  }, [inVariation, effectiveLiveLines, activeTab, showLiveStrip, review, currentPly]);
 
-  // Best-move arrow & on-board badge
+  // Unified Board Arrows: Multi-arrows / Current Hint / Threat Arrow / Mistake Best Move
   const boardArrows: BoardArrow[] = useMemo(() => {
+    if (blindMode) return [];
     if (retryMode && retryFeedback !== 'success') return [];
 
-    if (inVariation) {
-      const topUci = liveLines[0]?.pvUci[0];
-      if (topUci && topUci.length >= 4) {
-        return [{ from: topUci.slice(0, 2), to: topUci.slice(2, 4), color: '#81b64c', opacity: 0.82 }];
-      }
-      return [];
+    const out: BoardArrow[] = [];
+
+    // 1. Opponent Threat Arrow (Red)
+    if (showThreatArrow && threatArrow) {
+      out.push({
+        from: threatArrow.from,
+        to: threatArrow.to,
+        color: '#ef4444',
+        opacity: 0.78,
+        label: '⚡',
+      });
     }
 
-    if (activeTab === 'analysis' && liveLines[0]?.pvUci[0]) {
-      const out: BoardArrow[] = [];
-      const u1 = liveLines[0].pvUci[0];
-      out.push({ from: u1.slice(0, 2), to: u1.slice(2, 4), color: '#81b64c', opacity: 0.85 });
-      if (liveLines[1]?.pvUci[0]) {
-        const u2 = liveLines[1].pvUci[0];
-        out.push({ from: u2.slice(0, 2), to: u2.slice(2, 4), color: '#5c8bb0', opacity: 0.55 });
+    // 2. Multi-Arrows (Top 3 Stockfish candidate moves with eval pills)
+    if (showMultiArrows && effectiveLiveLines.length > 0) {
+      const palette = ['#81b64c', '#5c8bb0', '#e5a93c'];
+      const opacities = [0.88, 0.68, 0.56];
+      effectiveLiveLines.slice(0, 3).forEach((line, idx) => {
+        const u = line.pvUci[0];
+        if (u && u.length >= 4) {
+          out.push({
+            from: u.slice(0, 2),
+            to: u.slice(2, 4),
+            color: palette[idx],
+            opacity: opacities[idx],
+            label: formatEval(line.score),
+          });
+        }
+      });
+      return out;
+    }
+
+    // 3. Explicit Current-Position Hint Toggle OR Variation / Analysis tab
+    if (showCurrentHint || inVariation || activeTab === 'analysis') {
+      const u1 = effectiveLiveLines[0]?.pvUci[0];
+      if (u1 && u1.length >= 4) {
+        out.push({
+          from: u1.slice(0, 2),
+          to: u1.slice(2, 4),
+          color: '#81b64c',
+          opacity: 0.86,
+          label: showCurrentHint ? formatEval(effectiveLiveLines[0].score) : undefined,
+        });
+      }
+      if (activeTab === 'analysis' && effectiveLiveLines[1]?.pvUci[0]) {
+        const u2 = effectiveLiveLines[1].pvUci[0];
+        out.push({
+          from: u2.slice(0, 2),
+          to: u2.slice(2, 4),
+          color: '#5c8bb0',
+          opacity: 0.55,
+        });
       }
       return out;
     }
 
+    // 4. Default Game Review Mistake/Blunder Best-Move reference arrow
     if (showBestArrow && activeAnalyzedMove && activeAnalyzedMove.bestMoveUci.length >= 4) {
       const isError =
         activeAnalyzedMove.classification === 'inaccuracy' ||
@@ -330,26 +466,38 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         activeAnalyzedMove.classification === 'miss' ||
         activeAnalyzedMove.classification === 'blunder';
       if (isError && activeAnalyzedMove.bestMoveUci !== activeAnalyzedMove.uci) {
-        return [
-          {
-            from: activeAnalyzedMove.bestMoveUci.slice(0, 2),
-            to: activeAnalyzedMove.bestMoveUci.slice(2, 4),
-            color: '#81b64c',
-            opacity: 0.84,
-          },
-        ];
+        out.push({
+          from: activeAnalyzedMove.bestMoveUci.slice(0, 2),
+          to: activeAnalyzedMove.bestMoveUci.slice(2, 4),
+          color: '#81b64c',
+          opacity: 0.84,
+        });
       }
     }
-    return [];
-  }, [retryMode, retryFeedback, inVariation, liveLines, activeTab, showBestArrow, activeAnalyzedMove]);
+
+    return out;
+  }, [
+    blindMode,
+    retryMode,
+    retryFeedback,
+    showThreatArrow,
+    threatArrow,
+    showMultiArrows,
+    effectiveLiveLines,
+    showCurrentHint,
+    inVariation,
+    activeTab,
+    showBestArrow,
+    activeAnalyzedMove,
+  ]);
 
   const moveBadge = useMemo(() => {
-    if (inVariation || !activeAnalyzedMove) return null;
+    if (blindMode || inVariation || !activeAnalyzedMove) return null;
     return {
       square: activeAnalyzedMove.to,
       classification: activeAnalyzedMove.classification,
     };
-  }, [inVariation, activeAnalyzedMove]);
+  }, [blindMode, inVariation, activeAnalyzedMove]);
 
   // Navigation helpers
   const goToPly = useCallback(
@@ -360,14 +508,15 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       if (playAudio && clamped > 0) {
         const mv = game.moves[clamped - 1];
         const cls = review?.moves[clamped - 1]?.classification;
-        if (cls === 'brilliant') soundEngine.playBrilliant();
+        if (!blindMode && cls === 'brilliant') soundEngine.playBrilliant();
         else if (mv) soundEngine.playMoveSound(mv.san, mv.flags);
       }
     },
-    [game.moves, inVariation, exitVariation, review]
+    [game.moves, inVariation, exitVariation, review, blindMode]
   );
 
   const stepPrev = useCallback(() => {
+    setVariationAutoPlaying(false);
     if (inVariation) {
       if (variationIdx > 0) {
         setVariationIdx((v) => v - 1);
@@ -380,6 +529,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   }, [inVariation, variationIdx, exitVariation, currentPly, goToPly]);
 
   const stepNext = useCallback(() => {
+    setVariationAutoPlaying(false);
     if (inVariation) {
       if (variationIdx < variationSteps.length) {
         const nextStep = variationSteps[variationIdx];
@@ -391,18 +541,34 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     if (currentPly < game.moves.length) goToPly(currentPly + 1, true);
   }, [inVariation, variationIdx, variationSteps, currentPly, game.moves.length, goToPly]);
 
-  // Autoplay interval
+  // Main game autoplay with configurable speed
   useEffect(() => {
     if (!autoPlaying) return;
     if (inVariation || currentPly >= game.moves.length) {
       setAutoPlaying(false);
       return;
     }
+    const delayMs = playSpeed === 0.5 ? 1400 : playSpeed === 2 ? 420 : 800;
     const timer = window.setTimeout(() => {
       goToPly(currentPly + 1, true);
-    }, 850);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [autoPlaying, inVariation, currentPly, game.moves.length, goToPly]);
+  }, [autoPlaying, playSpeed, inVariation, currentPly, game.moves.length, goToPly]);
+
+  // Smooth auto-playback when user clicks "Show Follow-up" or "Show Refutation"
+  useEffect(() => {
+    if (!variationAutoPlaying || !inVariation) return;
+    if (variationIdx >= variationSteps.length) {
+      setVariationAutoPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const nextStep = variationSteps[variationIdx];
+      setVariationIdx((v) => v + 1);
+      if (nextStep) soundEngine.playMoveSound(nextStep.san, nextStep.flags);
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [variationAutoPlaying, inVariation, variationIdx, variationSteps]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -410,7 +576,13 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (e.key === 'ArrowLeft') {
+      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShortcutsOpen((s) => !s);
+      } else if (e.key === 'Escape') {
+        if (shortcutsOpen) setShortcutsOpen(false);
+        else if (inVariation) exitVariation();
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setAutoPlaying(false);
         stepPrev();
@@ -428,6 +600,16 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         goToPly(game.moves.length, false);
       } else if (e.key === 'f' || e.key === 'F') {
         setOrientation((o) => (o === 'w' ? 'b' : 'w'));
+      } else if (e.key === 'h' || e.key === 'H') {
+        setShowCurrentHint((s) => !s);
+      } else if (e.key === 't' || e.key === 'T') {
+        setShowThreatArrow((s) => !s);
+      } else if (e.key === 'l' || e.key === 'L') {
+        setShowLiveStrip((s) => !s);
+      } else if (e.key === 'b' || e.key === 'B') {
+        setBlindMode((s) => !s);
+      } else if (e.key === 'z' || e.key === 'Z') {
+        setFocusMode((s) => !s);
       } else if (e.key === ' ') {
         e.preventDefault();
         setAutoPlaying((p) => !p);
@@ -435,7 +617,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [stepPrev, stepNext, goToPly, game.moves.length]);
+  }, [stepPrev, stepNext, goToPly, game.moves.length, shortcutsOpen, inVariation, exitVariation]);
 
   // Handle user playing a move on the board (Variation exploration OR Retry Move)
   const handleBoardMove = useCallback(
@@ -449,10 +631,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       }
       if (!res) return false;
 
+      setVariationAutoPlaying(false);
+      setRetryHintSquare(null);
       soundEngine.playMoveSound(res.san, res.flags);
       const uci = `${res.from}${res.to}${res.promotion || ''}`;
 
-      // If in Retry Move mode, evaluate whether the user found the best move or a strong alternative!
       if (retryMode && retryTargetPly !== null && review) {
         const targetMove = review.moves[retryTargetPly - 1];
         const newStep: VariationStep = {
@@ -471,7 +654,6 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           return true;
         }
 
-        // Verify alternative via quick live Stockfish check
         setRetryFeedback(null);
         liveEngine
           .evaluatePosition(chess.fen(), { depth: 12, multiPv: 1 })
@@ -492,7 +674,6 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         return true;
       }
 
-      // If not in variation yet, check if user simply played the exact main-line next move
       if (!inVariation && currentPly < game.moves.length) {
         const nextMain = game.moves[currentPly];
         if (nextMain && nextMain.uci.toLowerCase() === uci.toLowerCase()) {
@@ -501,7 +682,6 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         }
       }
 
-      // Start or append to variation
       const step: VariationStep = {
         fen: chess.fen(),
         san: res.san,
@@ -525,26 +705,36 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     [activeFen, retryMode, retryTargetPly, review, inVariation, currentPly, game.moves, variationSteps, variationIdx]
   );
 
-  // Coach action: Retry Move (rewind to fenBefore in retry mode)
+  // Coach actions: Retry Move, Hint Source Piece, Play Best Follow-up, Play Refutation
   const handleStartRetry = () => {
     if (!activeAnalyzedMove) return;
     setAutoPlaying(false);
+    setVariationAutoPlaying(false);
     setRetryTargetPly(activeAnalyzedMove.ply);
     setRetryFeedback('prompt');
+    setRetryHintSquare(null);
     setVariationBasePly(activeAnalyzedMove.ply - 1);
     setVariationSteps([]);
     setVariationIdx(0);
   };
 
-  // Coach action: Play Follow-Up (rewind to fenBefore and load best engine PV moves into variation!)
-  const handlePlayFollowUp = () => {
-    if (!activeAnalyzedMove || !activeAnalyzedMove.topLines[0]) return;
-    setAutoPlaying(false);
-    const pvUci = activeAnalyzedMove.topLines[0].pvUci.slice(0, 6);
-    const chess = new Chess(activeAnalyzedMove.fenBefore);
-    const steps: VariationStep[] = [];
+  const handleHintRetryPiece = () => {
+    if (retryTargetPly === null || !review) return;
+    const targetMove = review.moves[retryTargetPly - 1];
+    if (targetMove?.bestMoveUci && targetMove.bestMoveUci.length >= 2) {
+      // Snap back to fenBefore if user already tried a wrong move
+      setVariationSteps([]);
+      setVariationIdx(0);
+      setRetryFeedback('prompt');
+      setRetryHintSquare(targetMove.bestMoveUci.slice(0, 2));
+    }
+  };
 
-    for (const uci of pvUci) {
+  const loadPvLineIntoVariation = (basePly: number, startFen: string, pvUci: string[]) => {
+    setAutoPlaying(false);
+    const chess = new Chess(startFen);
+    const steps: VariationStep[] = [];
+    for (const uci of pvUci.slice(0, 6)) {
       if (uci.length < 4) break;
       try {
         const m = chess.move({
@@ -564,18 +754,55 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
         break;
       }
     }
-
     if (steps.length > 0) {
       setRetryTargetPly(null);
       setRetryFeedback(null);
-      setVariationBasePly(activeAnalyzedMove.ply - 1);
+      setRetryHintSquare(null);
+      setVariationBasePly(basePly);
       setVariationSteps(steps);
       setVariationIdx(1);
+      setVariationAutoPlaying(steps.length > 1);
       soundEngine.playMoveSound(steps[0].san, steps[0].flags);
     }
   };
 
-  // Jump to next move matching a specific classification for White or Black
+  const handlePlayFollowUp = () => {
+    if (!activeAnalyzedMove || !activeAnalyzedMove.topLines[0]) return;
+    loadPvLineIntoVariation(
+      activeAnalyzedMove.ply - 1,
+      activeAnalyzedMove.fenBefore,
+      activeAnalyzedMove.topLines[0].pvUci
+    );
+  };
+
+  const handlePlayRefutation = () => {
+    if (!activeAnalyzedMove || !review) return;
+    // The refutation starts AFTER the blunder (fenAfter) — i.e. top line of next position!
+    const nextMove = review.moves[activeAnalyzedMove.ply];
+    const refPvUci = nextMove?.topLines[0]?.pvUci;
+    if (refPvUci && refPvUci.length > 0) {
+      loadPvLineIntoVariation(activeAnalyzedMove.ply, activeAnalyzedMove.fenAfter, refPvUci);
+      return;
+    }
+    // Fallback: convert playedRefutationSan from fenAfter
+    if (activeAnalyzedMove.playedRefutationSan.length > 0) {
+      const chess = new Chess(activeAnalyzedMove.fenAfter);
+      const ucis: string[] = [];
+      for (const san of activeAnalyzedMove.playedRefutationSan.slice(0, 6)) {
+        try {
+          const m = chess.move(san);
+          if (!m) break;
+          ucis.push(`${m.from}${m.to}${m.promotion || ''}`);
+        } catch {
+          break;
+        }
+      }
+      if (ucis.length > 0) {
+        loadPvLineIntoVariation(activeAnalyzedMove.ply, activeAnalyzedMove.fenAfter, ucis);
+      }
+    }
+  };
+
   const handleJumpToClassification = (side: 'w' | 'b', cls: MoveClassification) => {
     if (!review) return;
     const matchingPlies = review.moves
@@ -593,7 +820,6 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     setTimeout(() => setCopiedType(null), 1600);
   };
 
-  // Click on any MultiPV engine line's move to play it
   const handlePlayEngineLineMove = (line: EngineLine, moveIdx: number) => {
     const chess = new Chess(activeFen);
     const newSteps: VariationStep[] = [];
@@ -619,6 +845,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       }
     }
     if (newSteps.length === 0) return;
+    setVariationAutoPlaying(false);
     soundEngine.playMoveSound(newSteps[newSteps.length - 1].san, newSteps[newSteps.length - 1].flags);
 
     if (!inVariation) {
@@ -632,39 +859,103 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     }
   };
 
+  const cyclePlaySpeed = () => {
+    setPlaySpeed((s) => (s === 0.5 ? 1 : s === 1 ? 2 : 0.5));
+  };
+
   const topColor: 'w' | 'b' = orientation === 'w' ? 'b' : 'w';
   const bottomColor: 'w' | 'b' = orientation === 'w' ? 'w' : 'b';
 
   const topPlayer = topColor === 'w' ? game.white : game.black;
   const bottomPlayer = bottomColor === 'w' ? game.white : game.black;
 
-  const topAccuracy = review ? (topColor === 'w' ? review.whiteAccuracy : review.blackAccuracy) : undefined;
-  const bottomAccuracy = review
-    ? bottomColor === 'w'
-      ? review.whiteAccuracy
-      : review.blackAccuracy
-    : undefined;
+  const topAccuracy =
+    !blindMode && review
+      ? topColor === 'w'
+        ? review.whiteAccuracy
+        : review.blackAccuracy
+      : undefined;
+  const bottomAccuracy =
+    !blindMode && review
+      ? bottomColor === 'w'
+        ? review.whiteAccuracy
+        : review.blackAccuracy
+      : undefined;
 
   return (
-    <div className="max-w-[1380px] mx-auto px-3 sm:px-5 py-4">
+    <div className={`${focusMode ? 'max-w-[1520px]' : 'max-w-[1380px]'} mx-auto px-3 sm:px-5 py-3.5 transition-all`}>
       {/* Sub-header Navigation Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] text-xs sm:text-sm font-semibold text-[#e7e5e4] border border-[#3d3a36] transition cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>{t.backToHistory}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] text-xs sm:text-sm font-semibold text-[#e7e5e4] border border-[#3d3a36] transition cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>{t.backToHistory}</span>
+          </button>
+
+          {/* Quick Previous / Next Game Switcher */}
+          {gameListNav && gameListNav.total > 1 && (
+            <div className="inline-flex items-center rounded-lg bg-[#211f1c] border border-[#383531] overflow-hidden text-xs">
+              <button
+                type="button"
+                disabled={gameListNav.currentIndex <= 0}
+                onClick={gameListNav.onPrevGame}
+                className="px-2 py-1.5 hover:bg-[#34312d] disabled:opacity-30 text-[#d6d3cd] transition cursor-pointer"
+                title={lang === 'vi' ? 'Ván mới hơn' : 'Newer game'}
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-2 font-mono-chess font-semibold text-[#a6a29c]">
+                {gameListNav.currentIndex + 1}/{gameListNav.total}
+              </span>
+              <button
+                type="button"
+                disabled={gameListNav.currentIndex >= gameListNav.total - 1}
+                onClick={gameListNav.onNextGame}
+                className="px-2 py-1.5 hover:bg-[#34312d] disabled:opacity-30 text-[#d6d3cd] transition cursor-pointer"
+                title={lang === 'vi' ? 'Ván cũ hơn' : 'Older game'}
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-2 text-xs text-[#a6a29c] flex-wrap">
           {game.openingName && (
             <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#211f1c] border border-[#383531] text-[#d6d3cd]">
               {game.eco && <strong className="font-mono-chess text-[#c9a682]">{game.eco}</strong>}
-              <span className="truncate max-w-[280px]">{game.openingName}</span>
+              <span className="truncate max-w-[260px]">{game.openingName}</span>
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => setFocusMode((f) => !f)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              focusMode
+                ? 'bg-[#81b64c]/20 border-[#81b64c]/60 text-[#b4e380]'
+                : 'bg-[#211f1c] hover:bg-[#302e2b] border-[#383531] text-[#d6d3cd]'
+            }`}
+            title="Focus / Theater Mode (Z)"
+          >
+            {focusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{focusMode ? t.exitFocusMode : t.focusMode}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#211f1c] hover:bg-[#302e2b] border border-[#383531] text-[#c7c3bc] hover:text-white transition cursor-pointer"
+            title={`${t.shortcutsTitle} (?)`}
+          >
+            <Keyboard className="w-3.5 h-3.5" />
+            <span className="font-mono-chess font-bold">?</span>
+          </button>
+
           {game.url && (
             <a
               href={game.url}
@@ -672,20 +963,26 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
               rel="noreferrer"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#211f1c] hover:bg-[#302e2b] border border-[#383531] text-[#96bc4b] font-semibold transition"
             >
-              <span>{t.openOnChessCom}</span>
+              <span className="hidden sm:inline">{t.openOnChessCom}</span>
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
         </div>
       </div>
 
-      {/* Main Split Layout: Board + EvalBar on Left, Review Studio on Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_450px] gap-4 sm:gap-5 items-start">
-        {/* LEFT COLUMN: PlayerBar + EvalBar + Board + PlayerBar + Controls */}
+      {/* Main Split Layout */}
+      <div
+        className={`grid grid-cols-1 gap-4 sm:gap-5 items-start ${
+          focusMode
+            ? 'lg:grid-cols-[minmax(0,1fr)_390px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px]'
+        }`}
+      >
+        {/* LEFT COLUMN: PlayerBar + EvalBar + Board + PlayerBar + Quick Study Toggles + Controls */}
         <div className="flex flex-col items-center w-full">
-          <div className="w-full max-w-[660px] space-y-1">
+          <div className={`w-full space-y-1.5 transition-all ${focusMode ? 'max-w-[780px]' : 'max-w-[660px]'}`}>
             {/* Top Player Bar */}
-            <div className="pl-9 sm:pl-10">
+            <div className={blindMode ? '' : 'pl-9 sm:pl-10'}>
               <PlayerBar
                 name={topPlayer.name}
                 rating={topPlayer.rating}
@@ -706,9 +1003,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
             {/* Eval Bar + Interactive Chessboard */}
             <div className="flex items-stretch gap-2">
-              <div className="flex">
-                <EvalBar score={activeEvalScore} orientation={orientation} />
-              </div>
+              {!blindMode && (
+                <div className="flex">
+                  <EvalBar score={activeEvalScore} orientation={orientation} />
+                </div>
+              )}
 
               <div className="flex-1 min-w-0">
                 <ChessBoard
@@ -717,15 +1016,21 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   themeId={themeId}
                   lastMove={activeLastMove}
                   moveBadge={moveBadge}
+                  highlightSquare={retryHintSquare}
                   arrows={boardArrows}
                   interactive={true}
                   onMove={handleBoardMove}
+                  onWheelStep={(dir) => {
+                    setAutoPlaying(false);
+                    if (dir > 0) stepNext();
+                    else stepPrev();
+                  }}
                 />
               </div>
             </div>
 
             {/* Bottom Player Bar */}
-            <div className="pl-9 sm:pl-10">
+            <div className={blindMode ? '' : 'pl-9 sm:pl-10'}>
               <PlayerBar
                 name={bottomPlayer.name}
                 rating={bottomPlayer.rating}
@@ -744,8 +1049,112 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
               />
             </div>
 
+            {/* v1.1 Quick Study & Hint Toggle Strip — 1-click access right below board! */}
+            <div className={blindMode ? '' : 'pl-0 sm:pl-10'}>
+              <div className="rounded-xl bg-[#211f1c] border border-[#383531] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlindMode(false);
+                      setShowCurrentHint((s) => !s);
+                    }}
+                    title={t.hintTooltip}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      showCurrentHint && !blindMode
+                        ? 'bg-[#81b64c]/22 border-[#81b64c] text-[#b4e380]'
+                        : 'bg-[#2a2825] hover:bg-[#35322e] border-[#3d3a36] text-[#c7c3bc]'
+                    }`}
+                  >
+                    <Lightbulb className="w-3.5 h-3.5" />
+                    <span>{t.toggleHint}</span>
+                    {showCurrentHint && !blindMode && effectiveLiveLines[0]?.pvSan[0] && (
+                      <span className="px-1.5 py-0.2 rounded bg-[#81b64c] text-white font-mono-chess text-[11px]">
+                        {effectiveLiveLines[0].pvSan[0]}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlindMode(false);
+                      setShowThreatArrow((s) => !s);
+                    }}
+                    title={t.threatTooltip}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      showThreatArrow && !blindMode
+                        ? 'bg-[#ef4444]/20 border-[#ef4444] text-[#fca5a5]'
+                        : 'bg-[#2a2825] hover:bg-[#35322e] border-[#3d3a36] text-[#c7c3bc]'
+                    }`}
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    <span>{t.toggleThreat}</span>
+                    {showThreatArrow && !blindMode && threatArrow?.san && (
+                      <span className="px-1.5 py-0.2 rounded bg-[#ca3431] text-white font-mono-chess text-[11px]">
+                        {threatArrow.san}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlindMode(false);
+                      setShowMultiArrows((s) => !s);
+                    }}
+                    title={t.multiArrowTooltip}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      showMultiArrows && !blindMode
+                        ? 'bg-[#5c8bb0]/25 border-[#5c8bb0] text-[#93c5fd]'
+                        : 'bg-[#2a2825] hover:bg-[#35322e] border-[#3d3a36] text-[#c7c3bc]'
+                    }`}
+                  >
+                    <GitBranch className="w-3.5 h-3.5" />
+                    <span>{t.toggleMultiArrows}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBlindMode(false);
+                      setShowLiveStrip((s) => !s);
+                    }}
+                    title="Live Stockfish MultiPV Strip (L)"
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      showLiveStrip && !blindMode
+                        ? 'bg-[#26c2a3]/20 border-[#26c2a3] text-[#5eead4]'
+                        : 'bg-[#2a2825] hover:bg-[#35322e] border-[#3d3a36] text-[#c7c3bc]'
+                    }`}
+                  >
+                    <Cpu className="w-3.5 h-3.5" />
+                    <span>Live</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBlindMode((s) => !s)}
+                    title={t.blindTooltip}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      blindMode
+                        ? 'bg-[#f7c631]/22 border-[#f7c631] text-[#fde047]'
+                        : 'bg-[#2a2825] hover:bg-[#35322e] border-[#3d3a36] text-[#c7c3bc]'
+                    }`}
+                  >
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>{t.toggleBlindMode}</span>
+                  </button>
+                </div>
+
+                {/* Move counter pill */}
+                <span className="text-[11px] font-mono-chess font-semibold text-[#8d8983] hidden sm:inline">
+                  {currentPly}/{game.moves.length}
+                </span>
+              </div>
+            </div>
+
             {/* Playback & Utility Toolbar */}
-            <div className="pl-0 sm:pl-10 pt-1">
+            <div className={blindMode ? '' : 'pl-0 sm:pl-10'}>
               <div className="rounded-xl bg-[#211f1c] border border-[#383531] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
                 {/* Move Stepping Controls */}
                 <div className="flex items-center gap-1">
@@ -784,6 +1193,15 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                     title="Play / Pause (Space)"
                   >
                     {autoPlaying ? <Pause className="w-4.5 h-4.5" /> : <Play className="w-4.5 h-4.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cyclePlaySpeed}
+                    className="px-2 py-1.5 rounded-lg hover:bg-[#34312d] text-[11px] font-mono-chess font-bold text-[#a6a29c] hover:text-white inline-flex items-center gap-1 transition cursor-pointer"
+                    title={lang === 'vi' ? 'Tốc độ tự động phát' : 'Autoplay speed'}
+                  >
+                    <Gauge className="w-3.5 h-3.5" />
+                    <span>{playSpeed}x</span>
                   </button>
                   <button
                     type="button"
@@ -913,13 +1331,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
         {/* RIGHT COLUMN: Chess.com Game Review Studio Panel */}
         <aside className="rounded-2xl bg-[#262421] border border-[#3d3a36] shadow-xl overflow-hidden flex flex-col">
-          {/* Top Engine Header: Depth Selector + Re-Analyze */}
+          {/* Top Engine Header */}
           <div className="px-4 py-3 bg-[#211f1c] border-b border-[#383531] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <div className="w-2.5 h-2.5 rounded-full bg-[#81b64c] shadow-[0_0_8px_#81b64c]" />
-              <span className="font-extrabold text-sm text-white tracking-tight">
-                Game Review
-              </span>
+              <span className="font-extrabold text-sm text-white tracking-tight">Game Review</span>
               <span className="text-[11px] font-mono-chess px-1.5 py-0.5 rounded bg-[#302e2b] text-[#a6a29c]">
                 SF 17.1
               </span>
@@ -952,7 +1368,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
           {/* Analysis Progress Bar */}
           {isAnalyzing && progress && (
-            <div className="px-4 py-3 bg-[#1e1c1a] border-b border-[#383531] space-y-2">
+            <div className="px-4 py-2.5 bg-[#1e1c1a] border-b border-[#383531] space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-2 font-semibold text-[#e7e5e4]">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-[#81b64c]" />
@@ -962,11 +1378,63 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   {progress.completedPositions}/{progress.totalPositions} ({progress.percent}%)
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-[#302e2b] overflow-hidden">
+              <div className="h-1.5 rounded-full bg-[#302e2b] overflow-hidden">
                 <div
                   className="h-full progress-shimmer rounded-full transition-all duration-200"
                   style={{ width: `${Math.max(4, progress.percent)}%` }}
                 />
+              </div>
+            </div>
+          )}
+
+          {/* Optional Pinned Live Stockfish Strip (Visible across ALL tabs when toggled ON!) */}
+          {showLiveStrip && !blindMode && (
+            <div className="px-3.5 py-2 bg-[#1a1816] border-b border-[#383531] space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-[#5eead4] inline-flex items-center gap-1.5">
+                  <Cpu className="w-3 h-3" />
+                  Stockfish Live · D{liveDepth}
+                </span>
+                {threatArrow && showThreatArrow && (
+                  <span className="font-mono-chess text-[#fca5a5] font-semibold">
+                    {t.opponentThreat}: {threatArrow.san}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1">
+                {effectiveLiveLines.slice(0, 2).map((line) => {
+                  const evalStr = formatEval(line.score);
+                  const whiteBetter =
+                    line.score.mate !== undefined ? line.score.mate > 0 : line.score.cp >= 0;
+                  return (
+                    <div key={line.multipv} className="flex items-center gap-1.5 overflow-x-auto">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono-chess text-[11px] font-extrabold shrink-0 min-w-[42px] text-center ${
+                          whiteBetter
+                            ? 'bg-[#f0efec] text-[#1c1a18]'
+                            : 'bg-[#2a2825] text-[#f0efec] border border-[#4a4640]'
+                        }`}
+                      >
+                        {evalStr}
+                      </span>
+                      <div className="flex items-center gap-0.5 font-mono-chess text-[11px] whitespace-nowrap">
+                        {line.pvSan.slice(0, 6).map((san, idx) => (
+                          <button
+                            key={`${san}-${idx}`}
+                            type="button"
+                            onClick={() => handlePlayEngineLineMove(line, idx)}
+                            className="px-1 py-0.5 rounded hover:bg-[#81b64c]/30 text-[#d6d3cd] hover:text-white cursor-pointer"
+                          >
+                            {san}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+                {effectiveLiveLines.length === 0 && (
+                  <div className="text-[11px] text-[#8d8983]">{t.thinking}</div>
+                )}
               </div>
             </div>
           )}
@@ -1007,45 +1475,60 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
           {/* Panel Body */}
           <div className="p-3.5 sm:p-4 space-y-3.5 overflow-y-auto max-h-[760px]">
-            {/* Always-visible Coach Commentary Card */}
-            <CoachCard
-              move={activeAnalyzedMove}
-              isAnalyzing={isAnalyzing}
-              hasReview={Boolean(review)}
-              isStartPos={currentPly === 0}
-              lang={lang}
-              showBestArrow={showBestArrow}
-              onToggleBestArrow={() => setShowBestArrow((s) => !s)}
-              onRetryMove={handleStartRetry}
-              onPlayFollowUp={handlePlayFollowUp}
-              inVariation={inVariation}
-              retryMode={retryMode}
-              retryFeedback={retryFeedback}
-              onExitVariation={exitVariation}
-            />
+            {/* Coach Commentary Card (Hidden in Blind Mode to avoid spoilers) */}
+            {!blindMode && (
+              <CoachCard
+                move={activeAnalyzedMove}
+                isAnalyzing={isAnalyzing}
+                hasReview={Boolean(review)}
+                isStartPos={currentPly === 0}
+                lang={lang}
+                showBestArrow={showBestArrow}
+                onToggleBestArrow={() => setShowBestArrow((s) => !s)}
+                onRetryMove={handleStartRetry}
+                onPlayFollowUp={handlePlayFollowUp}
+                onPlayRefutation={handlePlayRefutation}
+                onHintRetryPiece={handleHintRetryPiece}
+                inVariation={inVariation}
+                retryMode={retryMode}
+                retryFeedback={retryFeedback}
+                onExitVariation={exitVariation}
+              />
+            )}
 
             {/* Interactive Variation Move Strip */}
             {inVariation && variationSteps.length > 0 && (
-              <div className="rounded-lg bg-[#1c1a18] border border-[#5c8bb0]/40 px-3 py-2 flex items-center gap-1.5 flex-wrap">
-                {variationSteps.map((s, idx) => (
-                  <button
-                    key={`${s.san}-${idx}`}
-                    type="button"
-                    onClick={() => setVariationIdx(idx + 1)}
-                    className={`px-2 py-0.5 rounded text-xs font-mono-chess font-bold transition cursor-pointer ${
-                      variationIdx === idx + 1
-                        ? 'bg-[#5c8bb0] text-white'
-                        : 'bg-[#2c2a27] text-[#d6d3cd] hover:bg-[#3d3a36]'
-                    }`}
-                  >
-                    {s.san}
-                  </button>
-                ))}
+              <div className="rounded-lg bg-[#1c1a18] border border-[#5c8bb0]/40 px-3 py-2 space-y-1.5">
+                {variationAutoPlaying && (
+                  <div className="text-[11px] font-semibold text-[#74b0df] flex items-center gap-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>{t.autoPlayFollowUp}</span>
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {variationSteps.map((s, idx) => (
+                    <button
+                      key={`${s.san}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setVariationAutoPlaying(false);
+                        setVariationIdx(idx + 1);
+                      }}
+                      className={`px-2 py-0.5 rounded text-xs font-mono-chess font-bold transition cursor-pointer ${
+                        variationIdx === idx + 1
+                          ? 'bg-[#5c8bb0] text-white'
+                          : 'bg-[#2c2a27] text-[#d6d3cd] hover:bg-[#3d3a36]'
+                      }`}
+                    >
+                      {s.san}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            {/* Advantage Eval Graph (shown once review completes) */}
-            {review && !inVariation && (
+            {/* Advantage Eval Graph */}
+            {review && !inVariation && !blindMode && (
               <EvalGraph
                 moves={review.moves}
                 currentPly={currentPly}
@@ -1055,7 +1538,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
             )}
 
             {/* TAB 1: Review Summary */}
-            {activeTab === 'review' && review && (
+            {activeTab === 'review' && review && !blindMode && (
               <ReviewSummary
                 game={game}
                 review={review}
@@ -1067,10 +1550,10 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
             )}
 
             {/* TAB 2: Moves List */}
-            {activeTab === 'moves' && (
+            {(activeTab === 'moves' || (blindMode && activeTab === 'review')) && (
               <MoveList
                 moves={game.moves}
-                analyzedMoves={review?.moves}
+                analyzedMoves={blindMode ? undefined : review?.moves}
                 currentPly={currentPly}
                 openingEco={review?.openingEco || game.eco}
                 openingName={review?.openingName || game.openingName}
@@ -1093,12 +1576,12 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   </div>
 
                   <div className="divide-y divide-[#2a2724]">
-                    {liveLines.length === 0 ? (
+                    {effectiveLiveLines.length === 0 ? (
                       <div className="p-4 text-center text-xs text-[#8d8983]">
-                        {isAnalyzing ? t.analyzing : t.thinking}
+                        {blindMode ? t.toggleBlindMode : t.thinking}
                       </div>
                     ) : (
-                      liveLines.map((line) => {
+                      effectiveLiveLines.map((line) => {
                         const evalStr = formatEval(line.score);
                         const isWhiteBetter =
                           line.score.mate !== undefined
@@ -1139,10 +1622,9 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   </div>
                 </div>
 
-                {/* Compact move list below engine lines so user can step freely while analyzing */}
                 <MoveList
                   moves={game.moves}
-                  analyzedMoves={review?.moves}
+                  analyzedMoves={blindMode ? undefined : review?.moves}
                   currentPly={currentPly}
                   openingEco={review?.openingEco || game.eco}
                   openingName={review?.openingName || game.openingName}
@@ -1153,6 +1635,9 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           </div>
         </aside>
       </div>
+
+      {/* Shortcuts Help Modal */}
+      <ShortcutsModal isOpen={shortcutsOpen} lang={lang} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 };

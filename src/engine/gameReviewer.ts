@@ -618,57 +618,17 @@ export interface ReviewProgress {
 }
 
 /**
- * Run a complete Chess.com-style Game Review on a ParsedGame using Stockfish 17.1 WASM.
- * Evaluates all N+1 positions sequentially with MultiPV=2, then classifies every move,
- * computes accuracy, estimated rating, phase grades, and coach commentary.
+ * Build a GameReviewResult from a prefix (or complete array) of position evaluations.
+ * Enables smooth real-time streaming updates while Stockfish is still reviewing later moves.
  */
-export async function analyzeFullGame(
+function compileReviewFromEvaluations(
   game: ParsedGame,
-  options: {
-    depth: number;
-    onProgress?: (progress: ReviewProgress) => void;
-    signal?: AbortSignal;
-  }
-): Promise<GameReviewResult> {
-  const { depth, onProgress, signal } = options;
+  evaluations: PositionEvalResult[],
+  depth: number
+): GameReviewResult {
   const moves = game.moves;
-  const totalPositions = moves.length + 1;
+  const maxAnalyzedPlies = Math.min(moves.length, Math.max(0, evaluations.length - 1));
 
-  // Build list of FENs: [initialFen, afterPly1, afterPly2, ..., afterPlyN]
-  const fens: string[] = [game.initialFen, ...moves.map((m) => m.fenAfter)];
-
-  await reviewEngine.init();
-  reviewEngine.newGame();
-
-  const evaluations: PositionEvalResult[] = [];
-
-  for (let i = 0; i < totalPositions; i++) {
-    if (signal?.aborted) {
-      throw new Error('CANCELLED');
-    }
-
-    // Use MultiPV=2 on non-final positions (for Great-move detection) and depth-2 on trivial opening ply 0
-    const isFinal = i === totalPositions - 1;
-    const posDepth = i === 0 ? Math.min(depth, 12) : depth;
-    const multiPv = isFinal ? 1 : 2;
-
-    const evalRes = await reviewEngine.evaluatePosition(fens[i], {
-      depth: posDepth,
-      multiPv,
-      signal,
-    });
-
-    evaluations.push(evalRes);
-
-    onProgress?.({
-      completedPositions: i + 1,
-      totalPositions,
-      percent: Math.round(((i + 1) / totalPositions) * 100),
-      currentMoveSan: i > 0 ? moves[i - 1].san : undefined,
-    });
-  }
-
-  // Classify every move using evalBefore = evaluations[i] and evalAfter = evaluations[i + 1]
   const analyzedMoves: AnalyzedMove[] = [];
   const whiteCounts = createEmptyCounts();
   const blackCounts = createEmptyCounts();
@@ -676,7 +636,7 @@ export async function analyzeFullGame(
 
   let stillInBook = true;
 
-  for (let i = 0; i < moves.length; i++) {
+  for (let i = 0; i < maxAnalyzedPlies; i++) {
     const move = moves[i];
     const beforeRes = evaluations[i];
     const afterRes = evaluations[i + 1];
@@ -692,7 +652,6 @@ export async function analyzeFullGame(
     const bestMoveSan = beforeRes.lines[0]?.pvSan[0] || '';
     const playedBest = bestMoveUci !== '' && move.uci.toLowerCase() === bestMoveUci.toLowerCase();
 
-    // Check legal move count for Forced move
     let legalCount = 2;
     try {
       const c = new Chess(move.fenBefore);
@@ -701,7 +660,6 @@ export async function analyzeFullGame(
       // ignore
     }
 
-    // Check ECO opening book
     let bookHit = null;
     if (stillInBook && move.ply <= 24) {
       bookHit = lookupOpeningByFen(move.fenAfter);
@@ -710,7 +668,6 @@ export async function analyzeFullGame(
       }
     }
 
-    // Second-best line gap for Great Move detection
     const secondLine = beforeRes.lines[1];
     const secondWinProb = secondLine
       ? evalToWinProbability(secondLine.score, move.color)
@@ -743,7 +700,6 @@ export async function analyzeFullGame(
       classification = 'forced';
       coachReason = { code: 'forced' };
     } else {
-      // Check Brilliant (material sacrifice that stays best/near-best in a non-trivial position)
       const sacCheck =
         winProbLoss <= 2.5 && winProbAfter >= 44 && (winProbBefore < 94 || keptForcedMate)
           ? detectPieceSacrifice(move, afterRes)
@@ -870,7 +826,7 @@ export async function analyzeFullGame(
     game.openingName
   );
 
-  const result: GameReviewResult = {
+  return {
     gameId: game.id,
     depth,
     analyzedAt: Date.now(),
@@ -887,7 +843,64 @@ export async function analyzeFullGame(
     openingName: game.openingName || detectedOpening.name,
     keyMomentPlies,
   };
+}
 
+/**
+ * Run a complete Chess.com-style Game Review on a ParsedGame using Stockfish 17.1 WASM.
+ * Evaluates all N+1 positions sequentially with MultiPV=2, streaming partial results
+ * incrementally so the UI updates live while analyzing.
+ */
+export async function analyzeFullGame(
+  game: ParsedGame,
+  options: {
+    depth: number;
+    onProgress?: (progress: ReviewProgress) => void;
+    onPartialResult?: (partial: GameReviewResult) => void;
+    signal?: AbortSignal;
+  }
+): Promise<GameReviewResult> {
+  const { depth, onProgress, onPartialResult, signal } = options;
+  const moves = game.moves;
+  const totalPositions = moves.length + 1;
+
+  const fens: string[] = [game.initialFen, ...moves.map((m) => m.fenAfter)];
+
+  await reviewEngine.init();
+  reviewEngine.newGame();
+
+  const evaluations: PositionEvalResult[] = [];
+
+  for (let i = 0; i < totalPositions; i++) {
+    if (signal?.aborted) {
+      throw new Error('CANCELLED');
+    }
+
+    const isFinal = i === totalPositions - 1;
+    const posDepth = i === 0 ? Math.min(depth, 12) : depth;
+    const multiPv = isFinal ? 1 : 2;
+
+    const evalRes = await reviewEngine.evaluatePosition(fens[i], {
+      depth: posDepth,
+      multiPv,
+      signal,
+    });
+
+    evaluations.push(evalRes);
+
+    onProgress?.({
+      completedPositions: i + 1,
+      totalPositions,
+      percent: Math.round(((i + 1) / totalPositions) * 100),
+      currentMoveSan: i > 0 ? moves[i - 1].san : undefined,
+    });
+
+    // Stream incremental partial review every 4 plies so users can inspect moves right away
+    if (onPartialResult && i >= 1 && (i % 4 === 0 || i === 2) && !isFinal) {
+      onPartialResult(compileReviewFromEvaluations(game, evaluations, depth));
+    }
+  }
+
+  const result = compileReviewFromEvaluations(game, evaluations, depth);
   saveCachedReview(result);
   return result;
 }

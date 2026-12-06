@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Eye, RotateCcw, Sparkles } from 'lucide-react';
+import { ArrowRight, Eye, Lightbulb, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
 import type { AnalyzedMove, Language } from '../types/chess';
 import { buildCoachCommentary, formatEval } from '../engine/gameReviewer';
 import { CLASSIFICATION_META, getClassificationLabel, UI_TEXT } from '../utils/i18n';
@@ -15,6 +15,8 @@ interface CoachCardProps {
   onToggleBestArrow: () => void;
   onRetryMove: () => void;
   onPlayFollowUp: () => void;
+  onPlayRefutation?: () => void;
+  onHintRetryPiece?: () => void;
   // Variation / Retry mode overlay states
   inVariation: boolean;
   retryMode: boolean;
@@ -49,6 +51,8 @@ export const CoachCard: React.FC<CoachCardProps> = ({
   onToggleBestArrow,
   onRetryMove,
   onPlayFollowUp,
+  onPlayRefutation,
+  onHintRetryPiece,
   inVariation,
   retryMode,
   retryFeedback,
@@ -79,6 +83,16 @@ export const CoachCard: React.FC<CoachCardProps> = ({
                 : t.retryPrompt}
           </p>
           <div className="flex items-center gap-2 flex-wrap">
+            {onHintRetryPiece && retryFeedback !== 'success' && (
+              <button
+                type="button"
+                onClick={onHintRetryPiece}
+                className="px-3 py-1 rounded-lg bg-[#f7c631]/20 hover:bg-[#f7c631]/35 border border-[#f7c631]/50 text-xs font-bold text-[#fde047] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Lightbulb className="w-3.5 h-3.5" />
+                {t.hintSourcePiece}
+              </button>
+            )}
             <button
               type="button"
               onClick={onExitVariation}
@@ -212,6 +226,17 @@ export const CoachCard: React.FC<CoachCardProps> = ({
                 >
                   <ArrowRight className="w-3.5 h-3.5 text-[#81b64c]" />
                   <span>{t.showFollowUp}</span>
+                </button>
+              )}
+
+              {onPlayRefutation && move.playedRefutationSan.length > 0 && isErrorMove && (
+                <button
+                  type="button"
+                  onClick={onPlayRefutation}
+                  className="px-2.5 py-1 rounded-lg bg-[#ca3431]/20 hover:bg-[#ca3431]/35 text-xs font-semibold text-[#fca5a5] border border-[#ca3431]/45 inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 text-[#f05450]" />
+                  <span>{t.showRefutation}</span>
                 </button>
               )}
 

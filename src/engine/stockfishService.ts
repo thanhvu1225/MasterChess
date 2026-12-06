@@ -385,3 +385,27 @@ export class StockfishClient {
 // Separate workers: one dedicated to full Game Review, one for live board/variation MultiPV analysis
 export const reviewEngine = new StockfishClient();
 export const liveEngine = new StockfishClient();
+
+/**
+ * Construct a null-move FEN (flipping side-to-move) to detect the opponent's
+ * strongest immediate threat — just like Chess.com's "Show Threats" red arrow.
+ * Returns null if the current side is in check (flipping turn would be illegal).
+ */
+export function buildThreatFen(fen: string): string | null {
+  try {
+    const chess = new Chess(fen);
+    if (chess.inCheck() || chess.isGameOver()) return null;
+    const parts = fen.split(' ');
+    if (parts.length < 4) return null;
+    parts[1] = parts[1] === 'w' ? 'b' : 'w';
+    parts[3] = '-'; // clear en-passant square after null move
+    const swapped = parts.join(' ');
+    // Validate the swapped FEN loads cleanly and has legal moves
+    const test = new Chess(swapped);
+    if (test.moves().length === 0) return null;
+    return swapped;
+  } catch {
+    return null;
+  }
+}
+

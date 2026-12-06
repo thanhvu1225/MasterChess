@@ -52,7 +52,7 @@ interface ExplorerViewProps {
   loadingProfile: boolean;
   loadingGames: boolean;
   error: string | null;
-  onSelectGame: (game: ParsedGame) => void;
+  onSelectGame: (game: ParsedGame, index?: number) => void;
   onOpenPgnModal: () => void;
 }
 
@@ -194,7 +194,8 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
       playerTitle: profile?.title,
     });
     if (parsed) {
-      onSelectGame(parsed);
+      const origIdx = games.findIndex((item) => item.url === cg.url);
+      onSelectGame(parsed, origIdx >= 0 ? origIdx : undefined);
     }
   };
 
