@@ -14,6 +14,7 @@ import {
   UI_TEXT,
 } from '../utils/i18n';
 import { ClassificationBadge } from './ClassificationBadge';
+import { DeepInsightsPanel } from './DeepInsightsPanel';
 
 interface ReviewSummaryProps {
   game: ParsedGame;
@@ -238,6 +239,15 @@ export const ReviewSummary: React.FC<ReviewSummaryProps> = ({
           </div>
         ))}
       </div>
+
+      {/* v1.4 Deep Insights: ACPL, Turning Points, Time Chart & Annotated PGN Export */}
+      <DeepInsightsPanel
+        game={game}
+        review={review}
+        currentPly={currentPly}
+        lang={lang}
+        onJumpToPly={onJumpToPly}
+      />
     </div>
   );
 };

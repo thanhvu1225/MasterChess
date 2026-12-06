@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Copy,
   Cpu,
+  Download,
   EyeOff,
   ExternalLink,
   Gauge,
@@ -51,6 +52,7 @@ import {
 } from '../engine/gameReviewer';
 import { buildThreatFen, liveEngine } from '../engine/stockfishService';
 import { computeCapturedFromFen } from '../utils/pgnParser';
+import { downloadAnnotatedPgn } from '../utils/annotatedPgn';
 import { translateOpeningName } from '../data/openings';
 import { isGameStarred, toggleStarGame } from '../utils/savedLibrary';
 import { soundEngine } from '../utils/sound';
@@ -1476,6 +1478,21 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                     )}
                     <span>PGN</span>
                   </button>
+
+                  {review && (
+                    <button
+                      type="button"
+                      onClick={() => downloadAnnotatedPgn(game, review, lang)}
+                      className="p-2 rounded-lg hover:bg-[#34312d] text-[#96bc4b] hover:text-[#b4e380] transition cursor-pointer"
+                      title={
+                        lang === 'vi'
+                          ? 'Tải file PGN đã nhúng đánh giá Stockfish'
+                          : 'Download Annotated PGN'
+                      }
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
