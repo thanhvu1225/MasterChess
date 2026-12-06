@@ -1,6 +1,6 @@
 import React from 'react';
-import { ArrowRight, Eye, Lightbulb, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
-import type { AnalyzedMove, Language } from '../types/chess';
+import { ArrowRight, Eye, Lightbulb, Loader2, RotateCcw, ShieldAlert, Sparkles } from 'lucide-react';
+import type { AnalyzedMove, EngineLine, Language } from '../types/chess';
 import { buildCoachCommentary, formatEval } from '../engine/gameReviewer';
 import { CLASSIFICATION_META, getClassificationLabel, UI_TEXT } from '../utils/i18n';
 import { ClassificationBadge } from './ClassificationBadge';
@@ -17,6 +17,12 @@ interface CoachCardProps {
   onPlayFollowUp: () => void;
   onPlayRefutation?: () => void;
   onHintRetryPiece?: () => void;
+  // v1.6 Instant next-move suggestion at current position
+  nextTurnColor?: 'w' | 'b';
+  nextSuggestions?: EngineLine[];
+  nextLoading?: boolean;
+  showCurrentHint?: boolean;
+  onPlayNextSuggestion?: (line: EngineLine, moveIdx: number) => void;
   // Variation / Retry mode overlay states
   inVariation: boolean;
   retryMode: boolean;
@@ -53,12 +59,112 @@ export const CoachCard: React.FC<CoachCardProps> = ({
   onPlayFollowUp,
   onPlayRefutation,
   onHintRetryPiece,
+  nextTurnColor = 'w',
+  nextSuggestions = [],
+  nextLoading = false,
+  showCurrentHint = true,
+  onPlayNextSuggestion,
   inVariation,
   retryMode,
   retryFeedback,
   onExitVariation,
 }) => {
   const t = UI_TEXT[lang];
+
+  const renderNextMoveSuggestionStrip = () => {
+    if (!showCurrentHint) return null;
+    const validLines = nextSuggestions.filter((l) => l.pvSan.length > 0).slice(0, 2);
+    if (validLines.length === 0 && !nextLoading) return null;
+
+    const sideLabel =
+      nextTurnColor === 'w'
+        ? lang === 'vi'
+          ? 'Trắng'
+          : 'White'
+        : lang === 'vi'
+          ? 'Đen'
+          : 'Black';
+
+    const topLine = validLines[0];
+
+    return (
+      <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wide text-[#b4e380]">
+            <Lightbulb className="w-3.5 h-3.5 text-[#96bc4b]" />
+            <span>
+              {lang === 'vi'
+                ? `Nên đánh tiếp (${sideLabel}):`
+                : `Best next move (${sideLabel}):`}
+            </span>
+          </span>
+          {nextLoading && validLines.length === 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#a6a29c]">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              {t.thinking}
+            </span>
+          )}
+        </div>
+
+        {validLines.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {validLines.map((line, idx) => {
+                const san = line.pvSan[0];
+                const evalStr = formatEval(line.score);
+                const isPrimary = idx === 0;
+                return (
+                  <button
+                    key={`${line.multipv}-${san}`}
+                    type="button"
+                    onClick={() => onPlayNextSuggestion?.(line, 0)}
+                    className={`px-2.5 py-1 rounded-lg font-mono-chess text-xs font-extrabold inline-flex items-center gap-1.5 border transition cursor-pointer ${
+                      isPrimary
+                        ? 'bg-[#81b64c] hover:bg-[#95cc5c] text-white border-[#9fd16b] shadow-sm'
+                        : 'bg-[#211f1c]/90 hover:bg-[#34312d] text-[#e7e5e4] border-[#4a4640]'
+                    }`}
+                    title={
+                      lang === 'vi'
+                        ? 'Bấm để đi thử nước gợi ý này trên bàn cờ'
+                        : 'Click to play this suggested move on the board'
+                    }
+                  >
+                    <span>{isPrimary ? '★' : '#2'} {san}</span>
+                    <span
+                      className={`px-1 py-0.2 rounded text-[10px] font-bold ${
+                        isPrimary ? 'bg-black/25 text-white' : 'bg-[#141311] text-[#b8b4ad]'
+                      }`}
+                    >
+                      {evalStr}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {topLine && topLine.pvSan.length > 1 && (
+              <div className="flex items-center gap-1 flex-wrap text-[11px] text-[#b8b4ad]">
+                <span className="text-[#8d8983] font-medium">
+                  {lang === 'vi' ? 'Diễn biến:' : 'Line:'}
+                </span>
+                {topLine.pvSan.slice(0, 5).map((san, idx) => (
+                  <button
+                    key={`${san}-${idx}`}
+                    type="button"
+                    onClick={() => onPlayNextSuggestion?.(topLine, idx)}
+                    className="px-1 py-0.2 rounded hover:bg-[#81b64c]/25 hover:text-white font-mono-chess font-semibold text-[#d6d3cd] transition cursor-pointer"
+                  >
+                    {san}
+                    {idx < Math.min(topLine.pvSan.length, 5) - 1 ? ' →' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // Retry Move interactive prompt
   if (retryMode) {
@@ -110,21 +216,24 @@ export const CoachCard: React.FC<CoachCardProps> = ({
   // Free variation exploration mode
   if (inVariation) {
     return (
-      <div className="rounded-xl p-3.5 bg-[#5c8bb0]/15 border border-[#5c8bb0]/45 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Sparkles className="w-4.5 h-4.5 text-[#74b0df] shrink-0" />
-          <span className="text-xs sm:text-sm font-semibold text-[#dbeafe] truncate">
-            {t.variationBanner}
-          </span>
+      <div className="rounded-xl p-3.5 bg-[#5c8bb0]/15 border border-[#5c8bb0]/45 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sparkles className="w-4.5 h-4.5 text-[#74b0df] shrink-0" />
+            <span className="text-xs sm:text-sm font-semibold text-[#dbeafe] truncate">
+              {t.variationBanner}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onExitVariation}
+            className="px-3 py-1.5 rounded-lg bg-[#5c8bb0] hover:bg-[#6d9dc4] text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            {t.exitVariation}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onExitVariation}
-          className="px-3 py-1.5 rounded-lg bg-[#5c8bb0] hover:bg-[#6d9dc4] text-xs font-bold text-white shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          {t.exitVariation}
-        </button>
+        {renderNextMoveSuggestionStrip()}
       </div>
     );
   }
@@ -132,20 +241,23 @@ export const CoachCard: React.FC<CoachCardProps> = ({
   // Not yet analyzed or at starting position
   if (!move) {
     return (
-      <div className="rounded-xl p-3.5 bg-[#2a2825] border border-[#3d3a36] flex items-start gap-3">
-        <CoachAvatar />
-        <div className="space-y-1">
-          <div className="text-xs font-bold uppercase tracking-wider text-[#96bc4b]">
-            Coach · Master Chess
+      <div className="rounded-xl p-3.5 bg-[#2a2825] border border-[#3d3a36]">
+        <div className="flex items-start gap-3">
+          <CoachAvatar />
+          <div className="flex-1 min-w-0 space-y-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-[#96bc4b]">
+              Coach · Master Chess
+            </div>
+            <p className="text-sm text-[#d6d3cd] leading-relaxed">
+              {isAnalyzing
+                ? t.analyzing
+                : isStartPos && hasReview
+                  ? t.startPosCoach
+                  : t.coachGreeting}
+            </p>
           </div>
-          <p className="text-sm text-[#d6d3cd] leading-relaxed">
-            {isAnalyzing
-              ? t.analyzing
-              : isStartPos && hasReview
-                ? t.startPosCoach
-                : t.coachGreeting}
-          </p>
         </div>
+        {renderNextMoveSuggestionStrip()}
       </div>
     );
   }
@@ -200,20 +312,21 @@ export const CoachCard: React.FC<CoachCardProps> = ({
 
           {/* Best Move / Interactive Action Buttons */}
           {(hasDifferentBest || isErrorMove) && (
-            <div className="flex items-center gap-2 flex-wrap pt-0.5">
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
               {hasDifferentBest && (
                 <button
                   type="button"
                   onClick={onToggleBestArrow}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 border transition cursor-pointer ${
                     showBestArrow
-                      ? 'bg-[#81b64c] text-white border-[#81b64c]'
+                      ? 'bg-[#5c8bb0] text-white border-[#74b0df]'
                       : 'bg-[#211f1c]/90 hover:bg-[#302e2b] text-[#d6d3cd] border-[#45423d]'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>
-                    {t.bestMoveWas}: <strong className="font-mono-chess">{move.bestMoveSan}</strong>
+                    {lang === 'vi' ? 'Đáng lẽ nên đi' : 'Should have played'}:{' '}
+                    <strong className="font-mono-chess">{move.bestMoveSan}</strong>
                   </span>
                 </button>
               )}
@@ -254,6 +367,9 @@ export const CoachCard: React.FC<CoachCardProps> = ({
           )}
         </div>
       </div>
+
+      {/* v1.6 Instant Next-Move Suggestion right at this board state! */}
+      {renderNextMoveSuggestionStrip()}
     </div>
   );
 };

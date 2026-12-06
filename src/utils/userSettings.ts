@@ -18,21 +18,33 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   liveMultiPv: 3,
   soundEnabled: true,
   showCoordinates: true,
-  autoShowHints: false,
+  autoShowHints: true,
   autoShowLiveStrip: false,
 };
 
-const SETTINGS_KEY = 'master_chess_user_settings_v1';
+const SETTINGS_KEY_V1 = 'master_chess_user_settings_v1';
+const SETTINGS_KEY = 'master_chess_user_settings_v2';
 
 export function loadUserSettings(): UserSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_USER_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<UserSettings>;
-    return {
-      ...DEFAULT_USER_SETTINGS,
-      ...parsed,
-    };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UserSettings>;
+      return { ...DEFAULT_USER_SETTINGS, ...parsed };
+    }
+    // Migrate v1 settings cleanly while enabling v1.6 instant next-move hints by default
+    const oldRaw = localStorage.getItem(SETTINGS_KEY_V1);
+    if (oldRaw) {
+      const old = JSON.parse(oldRaw) as Partial<UserSettings>;
+      const migrated: UserSettings = {
+        ...DEFAULT_USER_SETTINGS,
+        ...old,
+        autoShowHints: true,
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+    return { ...DEFAULT_USER_SETTINGS };
   } catch {
     return { ...DEFAULT_USER_SETTINGS };
   }

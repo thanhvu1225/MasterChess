@@ -249,7 +249,7 @@ export function App() {
                   Master <span className="text-[#96bc4b]">Chess</span>
                 </div>
                 <div className="text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
-                  Game Review v1.5
+                  Game Review v1.6
                 </div>
               </div>
             </button>

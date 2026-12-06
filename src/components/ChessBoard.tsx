@@ -498,32 +498,35 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   stroke="rgba(0,0,0,0.22)"
                   strokeWidth="0.25"
                 />
-                {arrow.label && (
-                  <g transform={`translate(${(sx + tipX) / 2}, ${(sy + tipY) / 2})`}>
-                    <rect
-                      x="-3.8"
-                      y="-2.3"
-                      width="7.6"
-                      height="4.6"
-                      rx="1.2"
-                      fill="#1c1a18"
-                      fillOpacity="0.93"
-                      stroke={arrow.color}
-                      strokeWidth="0.45"
-                    />
-                    <text
-                      x="0"
-                      y="1.05"
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="2.7"
-                      fontWeight="800"
-                      fontFamily="Inter, system-ui, sans-serif"
-                    >
-                      {arrow.label}
-                    </text>
-                  </g>
-                )}
+                {arrow.label && (() => {
+                  const pillW = Math.max(7.6, arrow.label.length * 1.9 + 2.6);
+                  return (
+                    <g transform={`translate(${(sx + tipX) / 2}, ${(sy + tipY) / 2})`}>
+                      <rect
+                        x={-pillW / 2}
+                        y="-2.4"
+                        width={pillW}
+                        height="4.8"
+                        rx="1.3"
+                        fill="#1c1a18"
+                        fillOpacity="0.94"
+                        stroke={arrow.color}
+                        strokeWidth="0.45"
+                      />
+                      <text
+                        x="0"
+                        y="1.05"
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="2.65"
+                        fontWeight="800"
+                        fontFamily="JetBrains Mono, Inter, system-ui, sans-serif"
+                      >
+                        {arrow.label}
+                      </text>
+                    </g>
+                  );
+                })()}
               </g>
             );
           })}

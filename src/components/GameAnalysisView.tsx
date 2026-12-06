@@ -112,7 +112,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [activeTab, setActiveTab] = useState<StudioTab>('review');
   const [depth, setDepth] = useState<number>(settings.defaultDepth);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(settings.soundEnabled);
-  const [showBestArrow, setShowBestArrow] = useState<boolean>(true);
+  const [showBestArrow, setShowBestArrow] = useState<boolean>(false);
   const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
   const [copiedType, setCopiedType] = useState<'pgn' | 'fen' | null>(null);
   const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
@@ -355,7 +355,10 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     return { w: wClock, b: bClock };
   }, [currentPly, inVariation, variationBasePly, game.moves]);
 
-  // Live MultiPV + Threat detection (runs whenever Analysis tab, Live strip, Hints, Threats, Multi-Arrows, or Variation is active!)
+  // Live MultiPV + Threat detection:
+  // If only `showCurrentHint` is active and we ALREADY have cached Stockfish lines from the completed/partial review
+  // for this exact board position, reuse them instantaneously (0ms lag, 0 extra CPU!).
+  const hasInstantCachedHint = !inVariation && cachedNextPositionLines.length > 0;
   const needLiveEngine =
     !blindMode &&
     !retryMode &&
@@ -363,9 +366,9 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     (activeTab === 'analysis' ||
       inVariation ||
       showLiveStrip ||
-      showCurrentHint ||
       showMultiArrows ||
-      showThreatArrow);
+      showThreatArrow ||
+      (showCurrentHint && !hasInstantCachedHint));
 
   useEffect(() => {
     if (!needLiveEngine) {
@@ -521,16 +524,17 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
       return out;
     }
 
-    // 3. Explicit Current-Position Hint Toggle OR Variation / Analysis tab
+    // 3. Explicit Current-Position Hint Toggle (Default ON in v1.6) OR Variation / Analysis tab
     if (showCurrentHint || inVariation || activeTab === 'analysis') {
-      const u1 = effectiveLiveLines[0]?.pvUci[0];
+      const topLine = effectiveLiveLines[0];
+      const u1 = topLine?.pvUci[0];
       if (u1 && u1.length >= 4) {
         out.push({
           from: u1.slice(0, 2),
           to: u1.slice(2, 4),
           color: '#81b64c',
-          opacity: 0.86,
-          label: showCurrentHint ? formatEval(effectiveLiveLines[0].score) : undefined,
+          opacity: 0.88,
+          label: showCurrentHint ? topLine.pvSan[0] || formatEval(topLine.score) : undefined,
         });
       }
       if (activeTab === 'analysis' && effectiveLiveLines[1]?.pvUci[0]) {
@@ -542,22 +546,31 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           opacity: 0.55,
         });
       }
+      // Also allow overlaying previous-turn "Should have played" reference arrow in blue if user explicitly toggled it
+      if (showBestArrow && activeAnalyzedMove && activeAnalyzedMove.bestMoveUci.length >= 4) {
+        const prevUci = activeAnalyzedMove.bestMoveUci;
+        if (prevUci !== activeAnalyzedMove.uci && prevUci !== u1) {
+          out.push({
+            from: prevUci.slice(0, 2),
+            to: prevUci.slice(2, 4),
+            color: '#5c8bb0',
+            opacity: 0.72,
+            label: activeAnalyzedMove.bestMoveSan || undefined,
+          });
+        }
+      }
       return out;
     }
 
-    // 4. Default Game Review Mistake/Blunder Best-Move reference arrow
+    // 4. Fallback if Current Hint is turned OFF: show previous-turn best move when toggled
     if (showBestArrow && activeAnalyzedMove && activeAnalyzedMove.bestMoveUci.length >= 4) {
-      const isError =
-        activeAnalyzedMove.classification === 'inaccuracy' ||
-        activeAnalyzedMove.classification === 'mistake' ||
-        activeAnalyzedMove.classification === 'miss' ||
-        activeAnalyzedMove.classification === 'blunder';
-      if (isError && activeAnalyzedMove.bestMoveUci !== activeAnalyzedMove.uci) {
+      if (activeAnalyzedMove.bestMoveUci !== activeAnalyzedMove.uci) {
         out.push({
           from: activeAnalyzedMove.bestMoveUci.slice(0, 2),
           to: activeAnalyzedMove.bestMoveUci.slice(2, 4),
-          color: '#81b64c',
-          opacity: 0.84,
+          color: '#5c8bb0',
+          opacity: 0.82,
+          label: activeAnalyzedMove.bestMoveSan || undefined,
         });
       }
     }
@@ -1656,7 +1669,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
           {/* Panel Body */}
           <div className="p-3.5 sm:p-4 space-y-3.5 overflow-y-auto max-h-[760px]">
-            {/* Coach Commentary Card (Hidden in Blind Mode & Drills Mode to avoid spoilers) */}
+            {/* Coach Commentary Card + Instant Next-Move Suggestions */}
             {!blindMode && !inDrills && (
               <CoachCard
                 move={activeAnalyzedMove}
@@ -1670,6 +1683,11 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                 onPlayFollowUp={handlePlayFollowUp}
                 onPlayRefutation={handlePlayRefutation}
                 onHintRetryPiece={handleHintRetryPiece}
+                nextTurnColor={activeTurn}
+                nextSuggestions={effectiveLiveLines}
+                nextLoading={liveThinking}
+                showCurrentHint={showCurrentHint && !blindMode}
+                onPlayNextSuggestion={handlePlayEngineLineMove}
                 inVariation={inVariation}
                 retryMode={retryMode}
                 retryFeedback={retryFeedback}

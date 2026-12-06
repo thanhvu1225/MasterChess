@@ -23,6 +23,7 @@
 - **v1.3**: Chế độ luyện tập từ sai lầm (Mistake Drills), Bàn cờ phân tích tự do (FEN Sandbox) và hỗ trợ tra cứu Lichess.org.
 - **v1.4**: Biểu đồ thời gian suy nghĩ, chỉ số ACPL, bước ngoặt lớn nhất và xuất file Annotated PGN.
 - **v1.5**: Bảng cài đặt cá nhân hóa lưu tự động, 6 giao diện bàn cờ, tối ưu đóng gói bundle.
+- **v1.6**: Bật mặc định gợi ý tức thì nước nên đánh tiếp theo ngay sau mỗi nước đi (mũi tên xanh có tên nước + Top 2 phương án bấm đi thử ngay trong thẻ Coach).
 
 ## Cài đặt & Chạy cục bộ
 
