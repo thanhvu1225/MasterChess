@@ -124,10 +124,29 @@ export class StockfishClient {
         };
 
         worker.onerror = (err) => {
-          const error = new Error(`Stockfish worker error: ${err.message || 'Unknown error'}`);
-          if (!this.isInitialized && this.initReject) {
-            this.initReject(error);
-            this.initPromise = null;
+          const rawMsg = err?.message?.trim();
+          const detail = rawMsg
+            ? `Stockfish worker error: ${rawMsg}`
+            : 'Không tải được engine Stockfish (vui lòng mở đúng link mới hoặc bấm F5 tải lại trang).';
+          const error = new Error(detail);
+
+          // Reset worker cleanly so pressing Re-analyze retries from scratch
+          try {
+            worker.terminate();
+          } catch {
+            // ignore
+          }
+          if (this.worker === worker) {
+            this.worker = null;
+          }
+          this.isInitialized = false;
+          this.initPromise = null;
+
+          if (this.initReject) {
+            const rej = this.initReject;
+            this.initResolve = null;
+            this.initReject = null;
+            rej(error);
           }
           if (this.activeSearch) {
             const req = this.activeSearch;
