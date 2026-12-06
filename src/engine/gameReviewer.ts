@@ -13,6 +13,7 @@ import type {
 } from '../types/chess';
 import { detectGameOpening, lookupOpeningByFen } from '../data/openings';
 import { PIECE_NAMES } from '../utils/i18n';
+import { recordReviewedGame } from '../utils/savedLibrary';
 import { reviewEngine, type PositionEvalResult } from './stockfishService';
 
 const PIECE_VALUES: Record<string, number> = {
@@ -902,5 +903,6 @@ export async function analyzeFullGame(
 
   const result = compileReviewFromEvaluations(game, evaluations, depth);
   saveCachedReview(result);
+  recordReviewedGame(game, result);
   return result;
 }

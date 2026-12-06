@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Repeat,
   ShieldAlert,
+  Star,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -49,6 +50,8 @@ import {
 } from '../engine/gameReviewer';
 import { buildThreatFen, liveEngine } from '../engine/stockfishService';
 import { computeCapturedFromFen } from '../utils/pgnParser';
+import { translateOpeningName } from '../data/openings';
+import { isGameStarred, toggleStarGame } from '../utils/savedLibrary';
 import { soundEngine } from '../utils/sound';
 import { UI_TEXT } from '../utils/i18n';
 import { BOARD_THEMES, ChessBoard } from './ChessBoard';
@@ -66,6 +69,7 @@ interface GameAnalysisViewProps {
   themeId: BoardThemeId;
   onChangeTheme: (id: BoardThemeId) => void;
   onBack: () => void;
+  onLibraryChange?: () => void;
   gameListNav?: {
     currentIndex: number;
     total: number;
@@ -91,6 +95,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   themeId,
   onChangeTheme,
   onBack,
+  onLibraryChange,
   gameListNav,
 }) => {
   const t = UI_TEXT[lang];
@@ -114,6 +119,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [blindMode, setBlindMode] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [starred, setStarred] = useState<boolean>(() => isGameStarred(game.id));
 
   // Review state
   const [review, setReview] = useState<GameReviewResult | null>(null);
@@ -155,6 +161,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     setRetryHintSquare(null);
     setAutoPlaying(false);
     setThreatArrow(null);
+    setStarred(isGameStarred(game.id));
   }, [game.id, game.perspective]);
 
   // Run or load cached Game Review (with live streaming partial updates!)
@@ -195,6 +202,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           setReview(result);
           setIsAnalyzing(false);
           setProgress(null);
+          onLibraryChange?.();
         }
       } catch (err) {
         if (err instanceof Error && err.message === 'CANCELLED') {
@@ -928,9 +936,31 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
           {game.openingName && (
             <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#211f1c] border border-[#383531] text-[#d6d3cd]">
               {game.eco && <strong className="font-mono-chess text-[#c9a682]">{game.eco}</strong>}
-              <span className="truncate max-w-[260px]">{game.openingName}</span>
+              <span className="truncate max-w-[260px]">
+                {translateOpeningName(game.openingName, lang)}
+              </span>
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const res = toggleStarGame(game, review);
+              setStarred(res.starred);
+              onLibraryChange?.();
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+              starred
+                ? 'bg-[#f7c631]/20 border-[#f7c631]/60 text-[#fde047]'
+                : 'bg-[#211f1c] hover:bg-[#302e2b] border-[#383531] text-[#d6d3cd]'
+            }`}
+            title={lang === 'vi' ? 'Lưu ván vào Kho yêu thích' : 'Bookmark game'}
+          >
+            <Star className={`w-3.5 h-3.5 ${starred ? 'fill-current' : ''}`} />
+            <span className="hidden sm:inline">
+              {starred ? (lang === 'vi' ? 'Đã lưu' : 'Saved') : lang === 'vi' ? 'Lưu ván' : 'Save'}
+            </span>
+          </button>
 
           <button
             type="button"

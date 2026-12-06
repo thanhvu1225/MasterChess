@@ -9,8 +9,10 @@ import {
   FileText,
   Flame,
   Loader2,
+  PlusCircle,
   Search,
   Sparkles,
+  Star,
   Sun,
   Trophy,
   Users,
@@ -25,7 +27,7 @@ import type {
   RatingStat,
 } from '../types/chess';
 import { FEATURED_GRANDMASTERS } from '../data/grandmasters';
-import { parseEcoUrlName } from '../data/openings';
+import { parseEcoUrlName, translateOpeningName } from '../data/openings';
 import {
   countryCodeToFlag,
   extractCountryCode,
@@ -36,6 +38,8 @@ import {
 import { UI_TEXT } from '../utils/i18n';
 import { getChessComGameId, parsePgnGame } from '../utils/pgnParser';
 import { hasAnyCachedReview } from '../engine/gameReviewer';
+import { isGameStarred, toggleStarGame } from '../utils/savedLibrary';
+import { PlayerAnalyticsPanel } from './PlayerAnalyticsPanel';
 
 interface ExplorerViewProps {
   lang: Language;
@@ -47,13 +51,16 @@ interface ExplorerViewProps {
   stats: ChessComStats | null;
   archives: GameArchiveMonth[];
   selectedArchiveIdx: number;
+  loadedMonthsCount: number;
   onSelectArchiveIdx: (idx: number) => void;
+  onLoadMoreMonth: () => void;
   games: ChessComGame[];
   loadingProfile: boolean;
   loadingGames: boolean;
   error: string | null;
   onSelectGame: (game: ParsedGame, index?: number) => void;
   onOpenPgnModal: () => void;
+  onLibraryChange: () => void;
 }
 
 function getMoveCountFromPgn(pgn?: string): number {
@@ -146,18 +153,24 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
   stats,
   archives,
   selectedArchiveIdx,
+  loadedMonthsCount,
   onSelectArchiveIdx,
+  onLoadMoreMonth,
   games,
   loadingProfile,
   loadingGames,
   error,
   onSelectGame,
   onOpenPgnModal,
+  onLibraryChange,
 }) => {
   const t = UI_TEXT[lang];
   const [timeFilter, setTimeFilter] = useState<'all' | 'bullet' | 'blitz' | 'rapid' | 'daily'>('all');
   const [resultFilter, setResultFilter] = useState<'all' | 'win' | 'loss' | 'draw'>('all');
+  const [colorFilter, setColorFilter] = useState<'all' | 'w' | 'b'>('all');
+  const [openingFilter, setOpeningFilter] = useState('');
   const [textFilter, setTextFilter] = useState('');
+  const [, setStarTick] = useState(0);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,21 +182,41 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
   const filteredGames = useMemo(() => {
     if (!profile) return [];
     const q = textFilter.trim().toLowerCase();
+    const opQ = openingFilter.trim().toLowerCase();
     return games.filter((g) => {
       if (timeFilter !== 'all' && g.time_class !== timeFilter) return false;
+      const isWhite = g.white.username.toLowerCase() === profile.username.toLowerCase();
+      if (colorFilter === 'w' && !isWhite) return false;
+      if (colorFilter === 'b' && isWhite) return false;
       const outcome = getPlayerOutcome(g, profile.username);
       if (resultFilter !== 'all' && outcome !== resultFilter) return false;
+      const opening = (parseEcoUrlName(g.eco) || '').toLowerCase();
+      if (opQ && !opening.includes(opQ)) return false;
       if (q) {
-        const opp =
-          g.white.username.toLowerCase() === profile.username.toLowerCase()
-            ? g.black.username.toLowerCase()
-            : g.white.username.toLowerCase();
-        const opening = (parseEcoUrlName(g.eco) || '').toLowerCase();
+        const opp = isWhite
+          ? g.black.username.toLowerCase()
+          : g.white.username.toLowerCase();
         if (!opp.includes(q) && !opening.includes(q)) return false;
       }
       return true;
     });
-  }, [games, profile, timeFilter, resultFilter, textFilter]);
+  }, [games, profile, timeFilter, colorFilter, resultFilter, openingFilter, textFilter]);
+
+  const handleToggleStarRow = (e: React.MouseEvent, cg: ChessComGame) => {
+    e.stopPropagation();
+    if (!cg.pgn) return;
+    const parsed = parsePgnGame(cg.pgn, {
+      chessComGame: cg,
+      perspectiveUsername: profile?.username,
+      playerAvatar: profile?.avatar,
+      playerTitle: profile?.title,
+    });
+    if (parsed) {
+      toggleStarGame(parsed);
+      setStarTick((n) => n + 1);
+      onLibraryChange();
+    }
+  };
 
   const handleOpenChessComGame = (cg: ChessComGame) => {
     if (!cg.pgn) return;
@@ -386,6 +419,17 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
             </div>
           </section>
 
+          {/* v1.2 Monthly Performance Analytics Dashboard */}
+          {!loadingGames && games.length > 0 && (
+            <PlayerAnalyticsPanel
+              games={games}
+              username={profile.username}
+              lang={lang}
+              activeOpeningFilter={openingFilter}
+              onSelectOpeningFilter={setOpeningFilter}
+            />
+          )}
+
           {/* Match History Panel */}
           <section className="rounded-2xl bg-[#2c2a27] border border-[#3d3a36] overflow-hidden shadow-lg">
             {/* Toolbar: Archive Month Selector + Mode/Result/Text Filters */}
@@ -431,7 +475,24 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
 
                 <span className="text-xs font-medium text-[#8d8983] px-1">
                   {filteredGames.length} / {games.length} {t.totalGamesInMonth}
+                  {loadedMonthsCount > 1 && (
+                    <span className="ml-1 text-[#96bc4b] font-bold">
+                      ({loadedMonthsCount} {lang === 'vi' ? 'tháng' : 'mos'})
+                    </span>
+                  )}
                 </span>
+
+                {selectedArchiveIdx + loadedMonthsCount < archives.length && (
+                  <button
+                    type="button"
+                    disabled={loadingGames}
+                    onClick={onLoadMoreMonth}
+                    className="px-2.5 py-1 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] disabled:opacity-40 border border-[#45423d] text-[11px] font-semibold text-[#e7e5e4] inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <PlusCircle className="w-3.5 h-3.5 text-[#81b64c]" />
+                    <span>{lang === 'vi' ? '+ Gộp tháng trước' : '+ Load Prev Month'}</span>
+                  </button>
+                )}
               </div>
 
               {/* Filter Pills + Search */}
@@ -449,6 +510,29 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
                       }`}
                     >
                       {mode === 'all' ? t.allModes : mode}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="inline-flex rounded-lg bg-[#1c1a18] p-0.5 border border-[#383531]">
+                  {(
+                    [
+                      ['all', lang === 'vi' ? 'Cả 2' : 'Both'],
+                      ['w', '♔'],
+                      ['b', '♚'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setColorFilter(val)}
+                      className={`px-2 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        colorFilter === val
+                          ? 'bg-[#3d3a36] text-white'
+                          : 'text-[#9e9b95] hover:text-white'
+                      }`}
+                    >
+                      {label}
                     </button>
                   ))}
                 </div>
@@ -511,7 +595,10 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
                       })
                     : '';
 
-                  const reviewedLocally = hasAnyCachedReview(getChessComGameId(g.url));
+                  const gameId = getChessComGameId(g.url);
+                  const reviewedLocally = hasAnyCachedReview(gameId);
+                  const starred = isGameStarred(gameId);
+                  const openingLabel = opening ? translateOpeningName(opening, lang) : undefined;
 
                   const isProfileWhite =
                     g.white.username.toLowerCase() === profile.username.toLowerCase();
@@ -582,8 +669,8 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
                             )}
                           </div>
 
-                          {opening && (
-                            <p className="text-[11px] text-[#96918a] truncate pt-0.5">{opening}</p>
+                          {openingLabel && (
+                            <p className="text-[11px] text-[#96918a] truncate pt-0.5">{openingLabel}</p>
                           )}
                         </div>
                       </div>
@@ -606,30 +693,45 @@ export const ExplorerView: React.FC<ExplorerViewProps> = ({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenChessComGame(g);
-                          }}
-                          className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer ${
-                            reviewedLocally
-                              ? 'bg-[#26c2a3]/18 text-[#2dd4bf] border border-[#26c2a3]/40 hover:bg-[#26c2a3]/28'
-                              : 'bg-[#81b64c] hover:bg-[#95cc5c] text-white shadow-[0_2px_0_#4e7328] group-hover:scale-[1.02]'
-                          }`}
-                        >
-                          {reviewedLocally ? (
-                            <>
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{t.analyzedCached}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>{t.analyzeGame}</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleStarRow(e, g)}
+                            className={`p-2 rounded-lg border transition cursor-pointer ${
+                              starred
+                                ? 'bg-[#f7c631]/20 border-[#f7c631]/50 text-[#f7c631]'
+                                : 'bg-[#24221f] border-[#383531] text-[#78746d] hover:text-[#f7c631]'
+                            }`}
+                            title={lang === 'vi' ? 'Lưu ván yêu thích' : 'Bookmark game'}
+                          >
+                            <Star className={`w-3.5 h-3.5 ${starred ? 'fill-current' : ''}`} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenChessComGame(g);
+                            }}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer ${
+                              reviewedLocally
+                                ? 'bg-[#26c2a3]/18 text-[#2dd4bf] border border-[#26c2a3]/40 hover:bg-[#26c2a3]/28'
+                                : 'bg-[#81b64c] hover:bg-[#95cc5c] text-white shadow-[0_2px_0_#4e7328] group-hover:scale-[1.02]'
+                            }`}
+                          >
+                            {reviewedLocally ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{t.analyzedCached}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>{t.analyzeGame}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );

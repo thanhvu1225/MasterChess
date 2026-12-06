@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Crown, FileText, Github, Globe } from 'lucide-react';
+import { Bookmark, Crown, FileText, Github, Globe, Search } from 'lucide-react';
 import type {
   BoardThemeId,
   ChessComGame,
@@ -19,15 +19,21 @@ import {
   type GameArchiveMonth,
 } from './utils/chessComApi';
 import { parsePgnGame } from './utils/pgnParser';
+import { getSavedLibrary, type SavedGameRecord } from './utils/savedLibrary';
 import { UI_TEXT } from './utils/i18n';
 import { ExplorerView } from './components/ExplorerView';
 import { GameAnalysisView } from './components/GameAnalysisView';
 import { PastePgnModal } from './components/PastePgnModal';
+import { SavedLibraryView } from './components/SavedLibraryView';
+
+type TopView = 'explorer' | 'library';
 
 export function App() {
   const [lang, setLang] = useState<Language>('vi');
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>('classic');
   const [pgnModalOpen, setPgnModalOpen] = useState(false);
+  const [topView, setTopView] = useState<TopView>('explorer');
+  const [savedLibrary, setSavedLibrary] = useState<SavedGameRecord[]>(() => getSavedLibrary());
 
   // Player lookup state
   const [usernameInput, setUsernameInput] = useState('');
@@ -36,6 +42,7 @@ export function App() {
   const [stats, setStats] = useState<ChessComStats | null>(null);
   const [archives, setArchives] = useState<GameArchiveMonth[]>([]);
   const [selectedArchiveIdx, setSelectedArchiveIdx] = useState(0);
+  const [loadedMonthsCount, setLoadedMonthsCount] = useState(1);
   const [games, setGames] = useState<ChessComGame[]>([]);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [loadingGames, setLoadingGames] = useState(false);
@@ -47,13 +54,19 @@ export function App() {
 
   const t = UI_TEXT[lang];
 
+  const refreshLibrary = useCallback(() => {
+    setSavedLibrary(getSavedLibrary());
+  }, []);
+
   const loadMonthGames = useCallback(async (archiveList: GameArchiveMonth[], idx: number) => {
     const target = archiveList[idx];
     if (!target) {
       setGames([]);
+      setLoadedMonthsCount(1);
       return;
     }
     setLoadingGames(true);
+    setLoadedMonthsCount(1);
     try {
       const monthly = await fetchMonthlyGames(target.endpoint);
       setGames(monthly);
@@ -64,12 +77,33 @@ export function App() {
     }
   }, []);
 
+  const handleLoadMoreMonth = useCallback(async () => {
+    const nextIdx = selectedArchiveIdx + loadedMonthsCount;
+    const target = archives[nextIdx];
+    if (!target || loadingGames) return;
+    setLoadingGames(true);
+    try {
+      const older = await fetchMonthlyGames(target.endpoint);
+      setGames((prev) => {
+        const seen = new Set(prev.map((g) => g.url));
+        const merged = [...prev, ...older.filter((g) => !seen.has(g.url))];
+        return merged.sort((a, b) => (b.end_time || 0) - (a.end_time || 0));
+      });
+      setLoadedMonthsCount((c) => c + 1);
+    } catch {
+      // ignore
+    } finally {
+      setLoadingGames(false);
+    }
+  }, [selectedArchiveIdx, loadedMonthsCount, archives, loadingGames]);
+
   const handleSearchPlayer = useCallback(
     async (rawUsername: string) => {
       const username = rawUsername.trim();
       if (!username) return;
 
       setUsernameInput(username);
+      setTopView('explorer');
       setActiveGame(null);
       setActiveGameIdx(-1);
       setError(null);
@@ -77,6 +111,7 @@ export function App() {
       setGames([]);
       setArchives([]);
       setSelectedArchiveIdx(0);
+      setLoadedMonthsCount(1);
 
       try {
         const [prof, st, arch] = await Promise.all([
@@ -147,30 +182,87 @@ export function App() {
       {/* Sticky Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-[#383531] bg-[#211f1c]/95 backdrop-blur-md">
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-          {/* Brand Logo */}
-          <button
-            type="button"
-            onClick={() => {
-              setActiveGame(null);
-              setActiveGameIdx(-1);
-            }}
-            className="flex items-center gap-2.5 group cursor-pointer"
-          >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#81b64c] to-[#5d8a32] flex items-center justify-center shadow-[0_2px_0_#3f6120] group-hover:brightness-110 transition">
-              <Crown className="w-5 h-5 text-white" />
-            </div>
-            <div className="text-left">
-              <div className="text-base font-extrabold tracking-tight text-white leading-none">
-                Master <span className="text-[#96bc4b]">Chess</span>
+          {/* Left: Brand Logo + Navigation Tabs */}
+          <div className="flex items-center gap-3 sm:gap-5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveGame(null);
+                setActiveGameIdx(-1);
+                setTopView('explorer');
+              }}
+              className="flex items-center gap-2.5 group cursor-pointer shrink-0"
+            >
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#81b64c] to-[#5d8a32] flex items-center justify-center shadow-[0_2px_0_#3f6120] group-hover:brightness-110 transition">
+                <Crown className="w-5 h-5 text-white" />
               </div>
-              <div className="text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
-                Free Game Review
+              <div className="text-left">
+                <div className="text-base font-extrabold tracking-tight text-white leading-none">
+                  Master <span className="text-[#96bc4b]">Chess</span>
+                </div>
+                <div className="text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
+                  Free Game Review
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+
+            <nav className="hidden md:flex items-center gap-1 rounded-xl bg-[#191715] p-1 border border-[#34312d]">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGame(null);
+                  setTopView('explorer');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  !activeGame && topView === 'explorer'
+                    ? 'bg-[#35322e] text-white'
+                    : 'text-[#9e9b95] hover:text-white'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{lang === 'vi' ? 'Tra cứu' : 'Explorer'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGame(null);
+                  refreshLibrary();
+                  setTopView('library');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  !activeGame && topView === 'library'
+                    ? 'bg-[#35322e] text-white'
+                    : 'text-[#9e9b95] hover:text-white'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5 text-[#f7c631]" />
+                <span>{lang === 'vi' ? 'Kho ván lưu' : 'Library'}</span>
+                {savedLibrary.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-[#81b64c]/25 text-[#9fd16b] font-mono-chess text-[10px]">
+                    {savedLibrary.length}
+                  </span>
+                )}
+              </button>
+            </nav>
+          </div>
 
           {/* Right Controls */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveGame(null);
+                refreshLibrary();
+                setTopView(topView === 'library' ? 'explorer' : 'library');
+              }}
+              className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#302e2b] border border-[#45423d] text-xs font-semibold text-[#e7e5e4] cursor-pointer"
+              title={lang === 'vi' ? 'Kho ván lưu' : 'Library'}
+            >
+              <Bookmark className="w-3.5 h-3.5 text-[#f7c631]" />
+              <span className="font-mono-chess">{savedLibrary.length}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setPgnModalOpen(true)}
@@ -212,9 +304,11 @@ export function App() {
             lang={lang}
             themeId={boardTheme}
             onChangeTheme={setBoardTheme}
+            onLibraryChange={refreshLibrary}
             onBack={() => {
               setActiveGame(null);
               setActiveGameIdx(-1);
+              refreshLibrary();
             }}
             gameListNav={
               activeGameIdx >= 0 && games.length > 1
@@ -227,6 +321,17 @@ export function App() {
                 : undefined
             }
           />
+        ) : topView === 'library' ? (
+          <SavedLibraryView
+            records={savedLibrary}
+            lang={lang}
+            onRefresh={refreshLibrary}
+            onOpenGame={(g) => {
+              setActiveGameIdx(-1);
+              setActiveGame(g);
+            }}
+            onOpenPgnModal={() => setPgnModalOpen(true)}
+          />
         ) : (
           <ExplorerView
             lang={lang}
@@ -238,11 +343,14 @@ export function App() {
             stats={stats}
             archives={archives}
             selectedArchiveIdx={selectedArchiveIdx}
+            loadedMonthsCount={loadedMonthsCount}
             onSelectArchiveIdx={handleSelectArchiveIdx}
+            onLoadMoreMonth={handleLoadMoreMonth}
             games={games}
             loadingProfile={loadingProfile}
             loadingGames={loadingGames}
             error={error}
+            onLibraryChange={refreshLibrary}
             onSelectGame={(g) => {
               const foundIdx = g.url ? games.findIndex((item) => item.url === g.url) : -1;
               setActiveGameIdx(foundIdx);
