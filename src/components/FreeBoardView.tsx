@@ -26,6 +26,8 @@ import { EvalBar } from './EvalBar';
 interface FreeBoardViewProps {
   lang: Language;
   themeId: BoardThemeId;
+  showCoordinates?: boolean;
+  liveMultiPv?: number;
   onRunFullReview: (game: ParsedGame) => void;
 }
 
@@ -65,6 +67,8 @@ const STUDY_PRESETS: Array<{ labelVi: string; labelEn: string; fen: string }> = 
 export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
   lang,
   themeId,
+  showCoordinates = true,
+  liveMultiPv = 3,
   onRunFullReview,
 }) => {
   const [history, setHistory] = useState<SandboxNode[]>([{ fen: START_FEN }]);
@@ -99,7 +103,7 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
       try {
         const res = await liveEngine.evaluatePosition(currentFen, {
           depth: 18,
-          multiPv: 3,
+          multiPv: liveMultiPv,
           signal: controller.signal,
           onUpdate: (l, d) => {
             if (!controller.signal.aborted) {
@@ -139,7 +143,7 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
 
     run();
     return () => controller.abort();
-  }, [currentFen, showThreat]);
+  }, [currentFen, showThreat, liveMultiPv]);
 
   const handleMove = useCallback(
     (from: string, to: string, promotion?: string): boolean => {
@@ -321,6 +325,7 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
                   }
                   arrows={arrows}
                   interactive={true}
+                  showCoordinates={showCoordinates}
                   onMove={handleMove}
                   onWheelStep={(dir) => {
                     if (dir > 0 && cursor < history.length - 1) setCursor((c) => c + 1);

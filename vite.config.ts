@@ -27,6 +27,15 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom'],
+            'vendor-chess': ['chess.js'],
+            'vendor-icons': ['lucide-react'],
+          },
+        },
+      },
     },
   };
 });

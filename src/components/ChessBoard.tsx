@@ -61,6 +61,28 @@ export const BOARD_THEMES: Record<BoardThemeId, BoardThemePalette> = {
     selectedLight: '#f3e58d',
     selectedDark: '#b6ae54',
   },
+  emerald: {
+    id: 'emerald',
+    nameVi: 'Ngọc lục bảo',
+    nameEn: 'Emerald Pro',
+    light: '#e8efe9',
+    dark: '#3b7a57',
+    highlightLight: '#d9eb8a',
+    highlightDark: '#7ca843',
+    selectedLight: '#f5eb78',
+    selectedDark: '#a5b832',
+  },
+  midnight: {
+    id: 'midnight',
+    nameVi: 'Tím huyền bí',
+    nameEn: 'Midnight Purple',
+    light: '#e6e4f0',
+    dark: '#6c5b8e',
+    highlightLight: '#d7c8f7',
+    highlightDark: '#9a7fd4',
+    selectedLight: '#f3e28a',
+    selectedDark: '#b8a04b',
+  },
 };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];

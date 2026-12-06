@@ -1,12 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Crown, FileText, Github, Globe, Search, Swords } from 'lucide-react';
+import { Bookmark, Crown, FileText, Github, Globe, Search, Settings, Swords } from 'lucide-react';
 import type {
-  BoardThemeId,
   ChessComGame,
   ChessComProfile,
   ChessComStats,
   GameSource,
-  Language,
   ParsedGame,
 } from './types/chess';
 import {
@@ -22,22 +20,42 @@ import {
 import { fetchLichessProfileAndStats, fetchLichessRecentGames } from './utils/lichessApi';
 import { parsePgnGame } from './utils/pgnParser';
 import { getSavedLibrary, type SavedGameRecord } from './utils/savedLibrary';
+import {
+  loadUserSettings,
+  saveUserSettings,
+  type UserSettings,
+} from './utils/userSettings';
+import { soundEngine } from './utils/sound';
 import { UI_TEXT } from './utils/i18n';
 import { ExplorerView } from './components/ExplorerView';
 import { GameAnalysisView } from './components/GameAnalysisView';
 import { PastePgnModal } from './components/PastePgnModal';
 import { SavedLibraryView } from './components/SavedLibraryView';
 import { FreeBoardView } from './components/FreeBoardView';
+import { SettingsModal } from './components/SettingsModal';
 
 type TopView = 'explorer' | 'library' | 'sandbox';
 
 export function App() {
-  const [lang, setLang] = useState<Language>('vi');
-  const [boardTheme, setBoardTheme] = useState<BoardThemeId>('classic');
+  const [settings, setSettings] = useState<UserSettings>(() => loadUserSettings());
   const [pgnModalOpen, setPgnModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [topView, setTopView] = useState<TopView>('explorer');
   const [source, setSource] = useState<GameSource>('chesscom');
   const [savedLibrary, setSavedLibrary] = useState<SavedGameRecord[]>(() => getSavedLibrary());
+
+  const lang = settings.lang;
+  const boardTheme = settings.boardTheme;
+
+  const updateSettings = useCallback((next: UserSettings) => {
+    setSettings(next);
+    saveUserSettings(next);
+    soundEngine.setEnabled(next.soundEnabled);
+  }, []);
+
+  useEffect(() => {
+    soundEngine.setEnabled(settings.soundEnabled);
+  }, [settings.soundEnabled]);
 
   // Player lookup state
   const [usernameInput, setUsernameInput] = useState('');
@@ -231,7 +249,7 @@ export function App() {
                   Master <span className="text-[#96bc4b]">Chess</span>
                 </div>
                 <div className="text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
-                  Free Game Review
+                  Game Review v1.5
                 </div>
               </div>
             </button>
@@ -333,7 +351,7 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setLang((l) => (l === 'vi' ? 'en' : 'vi'))}
+              onClick={() => updateSettings({ ...settings, lang: lang === 'vi' ? 'en' : 'vi' })}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-xs font-bold text-[#e7e5e4] transition cursor-pointer"
               title="Switch Vietnamese / English"
             >
@@ -341,11 +359,20 @@ export function App() {
               <span>{lang.toUpperCase()}</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="p-2 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-[#c7c3bc] hover:text-white transition cursor-pointer"
+              title={lang === 'vi' ? 'Cài đặt' : 'Settings'}
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
             <a
               href="https://github.com/thanhvu1225/MasterChess"
               target="_blank"
               rel="noreferrer"
-              className="p-2 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-[#c7c3bc] hover:text-white transition"
+              className="hidden sm:inline-flex p-2 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-[#c7c3bc] hover:text-white transition"
               title="GitHub Repository"
             >
               <Github className="w-4 h-4" />
@@ -361,7 +388,8 @@ export function App() {
             game={activeGame}
             lang={lang}
             themeId={boardTheme}
-            onChangeTheme={setBoardTheme}
+            settings={settings}
+            onChangeTheme={(id) => updateSettings({ ...settings, boardTheme: id })}
             onLibraryChange={refreshLibrary}
             onBack={() => {
               setActiveGame(null);
@@ -383,6 +411,8 @@ export function App() {
           <FreeBoardView
             lang={lang}
             themeId={boardTheme}
+            showCoordinates={settings.showCoordinates}
+            liveMultiPv={settings.liveMultiPv}
             onRunFullReview={(g) => {
               setActiveGameIdx(-1);
               setActiveGame(g);
@@ -446,6 +476,14 @@ export function App() {
           setActiveGameIdx(-1);
           setActiveGame(g);
         }}
+      />
+
+      {/* User Settings Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        settings={settings}
+        onChange={updateSettings}
+        onClose={() => setSettingsOpen(false)}
       />
     </div>
   );

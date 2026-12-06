@@ -56,6 +56,7 @@ import { downloadAnnotatedPgn } from '../utils/annotatedPgn';
 import { translateOpeningName } from '../data/openings';
 import { isGameStarred, toggleStarGame } from '../utils/savedLibrary';
 import { soundEngine } from '../utils/sound';
+import type { UserSettings } from '../utils/userSettings';
 import { UI_TEXT } from '../utils/i18n';
 import { BOARD_THEMES, ChessBoard } from './ChessBoard';
 import { EvalBar } from './EvalBar';
@@ -71,6 +72,7 @@ interface GameAnalysisViewProps {
   game: ParsedGame;
   lang: Language;
   themeId: BoardThemeId;
+  settings: UserSettings;
   onChangeTheme: (id: BoardThemeId) => void;
   onBack: () => void;
   onLibraryChange?: () => void;
@@ -97,6 +99,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   game,
   lang,
   themeId,
+  settings,
   onChangeTheme,
   onBack,
   onLibraryChange,
@@ -107,8 +110,8 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [orientation, setOrientation] = useState<'w' | 'b'>(game.perspective || 'w');
   const [currentPly, setCurrentPly] = useState<number>(0);
   const [activeTab, setActiveTab] = useState<StudioTab>('review');
-  const [depth, setDepth] = useState<number>(14);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [depth, setDepth] = useState<number>(settings.defaultDepth);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(settings.soundEnabled);
   const [showBestArrow, setShowBestArrow] = useState<boolean>(true);
   const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
   const [copiedType, setCopiedType] = useState<'pgn' | 'fen' | null>(null);
@@ -116,10 +119,10 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
   const [playSpeed, setPlaySpeed] = useState<PlaySpeed>(1);
 
   // v1.1 Convenient Study & Analysis Toggles
-  const [showCurrentHint, setShowCurrentHint] = useState<boolean>(false);
+  const [showCurrentHint, setShowCurrentHint] = useState<boolean>(settings.autoShowHints);
   const [showThreatArrow, setShowThreatArrow] = useState<boolean>(false);
   const [showMultiArrows, setShowMultiArrows] = useState<boolean>(false);
-  const [showLiveStrip, setShowLiveStrip] = useState<boolean>(false);
+  const [showLiveStrip, setShowLiveStrip] = useState<boolean>(settings.autoShowLiveStrip);
   const [blindMode, setBlindMode] = useState<boolean>(false);
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
@@ -384,7 +387,12 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     }
 
     const targetDepth = activeTab === 'analysis' || showLiveStrip ? 18 : 14;
-    const multiPvCount = showMultiArrows || activeTab === 'analysis' || showLiveStrip ? 3 : 2;
+    const multiPvCount =
+      activeTab === 'analysis' || showLiveStrip
+        ? settings.liveMultiPv
+        : showMultiArrows
+          ? Math.max(3, settings.liveMultiPv)
+          : 2;
 
     const runLive = async () => {
       try {
@@ -444,6 +452,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     showMultiArrows,
     showThreatArrow,
     cachedNextPositionLines,
+    settings.liveMultiPv,
   ]);
 
   const effectiveLiveLines =
@@ -1174,6 +1183,7 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
                   highlightSquare={inDrills ? drillHintSquare : retryHintSquare}
                   arrows={boardArrows}
                   interactive={true}
+                  showCoordinates={settings.showCoordinates}
                   onMove={handleBoardMove}
                   onWheelStep={(dir) => {
                     setAutoPlaying(false);

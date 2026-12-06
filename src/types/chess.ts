@@ -1,6 +1,6 @@
 export type Language = 'vi' | 'en';
 
-export type BoardThemeId = 'classic' | 'wood' | 'slate' | 'ocean';
+export type BoardThemeId = 'classic' | 'wood' | 'slate' | 'ocean' | 'emerald' | 'midnight';
 
 export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'daily';
 

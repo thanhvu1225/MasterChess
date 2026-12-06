@@ -1,18 +1,28 @@
 # ♔ Master Chess — Phân Tích Ván Đấu Chuẩn Chess.com (Miễn Phí 100%)
 
-Ứng dụng web phân tích ván cờ cá nhân lấy cảm hứng trực tiếp từ **Chess.com Game Review (Diamond)** — không giới hạn lượt phân tích, chạy **Stockfish 17.1 NNUE WASM** trực tiếp ngay trên trình duyệt.
+Ứng dụng web phân tích cờ vua cá nhân chuẩn **Chess.com Game Review (Diamond)** — không giới hạn lượt phân tích, chạy **Stockfish 17.1 NNUE WASM** trực tiếp ngay trên trình duyệt.
 
-## Tính năng chính
+## Tính năng nổi bật (v1.5)
 
-- **Tra cứu kỳ thủ & Kiện tướng Chess.com**: Nhập bất kỳ tên tài khoản Chess.com nào (`Hikaru`, `MagnusCarlsen`, `LiemLe`, `Firouzja2003`, `GothamChess`...) để xem hồ sơ, chỉ số Rating (Bullet / Blitz / Rapid / Daily) và toàn bộ lịch sử ván đấu theo từng tháng.
-- **Lọc ván đấu thông minh**: Lọc theo thể loại (Bullet, Blitz, Rapid, Daily), kết quả (Thắng / Thua / Hòa) hoặc tìm nhanh theo tên đối thủ / khai cuộc.
-- **Phân tích Game Review chuẩn Chess.com**:
-  - **10 cấp độ đánh giá nước đi** kèm huy hiệu gắn trực tiếp lên bàn cờ: `Thiên tài (!!)` · `Tuyệt vời (!)` · `Tốt nhất (★)` · `Xuất sắc (✓)` · `Tốt (●)` · `Khai cuộc (📖)` · `Không chính xác (?!)` · `Sai lầm (?)` · `Bỏ lỡ (✕)` · `Thảm họa (??)`.
-  - **Độ chính xác (%)**, **Rating ước tính ván đấu (Game Rating)** và chấm điểm theo từng giai đoạn **Khai cuộc / Trung cuộc / Tàn cuộc**.
-  - **Huấn luyện viên (Coach)** giải thích chi tiết từng nước đi bằng Tiếng Việt / Tiếng Anh, hỗ trợ nút **Xem nước tốt nhất**, **Xem diễn biến** và **Thử lại nước này (Retry Move)** ngay trên bàn cờ.
-  - **Biểu đồ ưu thế (Advantage Graph)** tương tác, **Thanh Eval Bar** mượt mà và **Engine MultiPV trực tiếp** (3 biến mạnh nhất) khi bạn thử biến mới trên bàn cờ.
-  - **Lưu cache cục bộ**: Các ván đã phân tích được lưu trên `localStorage` để mở lại tức thì.
-- **Hỗ trợ dán mã PGN trực tiếp**: Phân tích bất kỳ ván cờ nào từ Chess.com, Lichess hoặc giải đấu quốc tế.
+- **Tra cứu song song Chess.com & Lichess.org**: Nhập tên bất kỳ kỳ thủ/kiện tướng nào (`Hikaru`, `MagnusCarlsen`, `LiemLe`, `DrNykterstein`, `Liem_Chess`...) để xem hồ sơ, chỉ số Rating và lịch sử ván đấu.
+- **Dashboard thống kê kỳ thủ**: Hiệu suất cầm Trắng / Đen, biểu đồ biến động Rating, Top khai cuộc hay dùng (bấm lọc nhanh), gộp nhiều tháng đấu liên tiếp.
+- **Game Review Studio chuẩn Chess.com**:
+  - **10 cấp độ đánh giá nước đi** gắn huy hiệu ngay trên bàn cờ: `Thiên tài (!!)` · `Tuyệt vời (!)` · `Tốt nhất (★)` · `Xuất sắc (✓)` · `Tốt (●)` · `Khai cuộc (📖)` · `Không chính xác (?!)` · `Sai lầm (?)` · `Bỏ lỡ (✕)` · `Thảm họa (??)`.
+  - **Thanh bật/tắt nhanh khi xem lại**: Gợi ý nước tốt nhất (`H`), Mũi tên đe dọa đối thủ màu đỏ (`T`), Vẽ đồng thời Top 3 nhánh Stockfish, Thanh Engine Live (`L`), Chế độ Tự đoán ẩn điểm (`B`), Phóng to bàn cờ (`Z`) và cuộn con lăn chuột chuyển nước.
+  - **Huấn luyện viên (Coach)** song ngữ Việt/Anh: Xem nước tốt nhất, **Tự động phát diễn biến tối ưu**, **Xem đòn trừng phạt** và **Thử lại nước này**.
+  - **Luyện tập từ sai lầm (Mistake Drills)**: Biến toàn bộ `Blunder / Mistake / Miss` trong ván thành chuỗi bài tập tương tác có Stockfish chấm điểm.
+  - **Phân tích chuyên sâu**: Chỉ số **ACPL**, **Biểu đồ thời gian suy nghĩ** hai chiều, **Top 3 bước ngoặt lớn nhất**, và **Xuất file Annotated PGN** (nhúng sẵn `!! / ? / ??`, `[%eval]` và bình luận Coach).
+- **Bàn cờ phân tích tự do (Sandbox)**: Tự đi quân hoặc nạp mã **FEN** bất kỳ, xem 1–5 nhánh Stockfish MultiPV trực tiếp, kèm các thế cờ kinh điển (Lucena, Philidor, Chiếu ngạt).
+- **Kho ván lưu & Cài đặt cá nhân hóa**: Đánh dấu sao, viết ghi chú học tập, 6 giao diện bàn cờ, lưu tự động mọi tùy chọn vào trình duyệt.
+
+## Lịch sử phiên bản
+
+- **v1.0**: Khởi tạo Master Chess với tra cứu Chess.com, Stockfish 17.1 WASM, Game Review 10 cấp độ và Coach song ngữ.
+- **v1.1**: Gợi ý nước đi tức thì, mũi tên đe dọa đỏ, đa mũi tên Top 3, tự động phát diễn biến/trừng phạt, cuộn chuột & chế độ Tập trung.
+- **v1.2**: Thống kê kỳ thủ theo tháng, biểu đồ Rating, Top khai cuộc, Kho ván lưu có ghi chú và sách khai cuộc ECO song ngữ.
+- **v1.3**: Chế độ luyện tập từ sai lầm (Mistake Drills), Bàn cờ phân tích tự do (FEN Sandbox) và hỗ trợ tra cứu Lichess.org.
+- **v1.4**: Biểu đồ thời gian suy nghĩ, chỉ số ACPL, bước ngoặt lớn nhất và xuất file Annotated PGN.
+- **v1.5**: Bảng cài đặt cá nhân hóa lưu tự động, 6 giao diện bàn cờ, tối ưu đóng gói bundle.
 
 ## Cài đặt & Chạy cục bộ
 
@@ -23,17 +33,9 @@ npm run dev
 
 Mở trình duyệt tại `http://localhost:5173`.
 
-> Script `postinstall` / `predev` / `prebuild` tự động sao chép engine **Stockfish 17.1 lite-single WASM** từ `node_modules/stockfish` vào `public/engine/`.
-
 ## Build production
 
 ```bash
 npm run build
 npm run preview
-```
-
-Để build cho GitHub Pages (`/MasterChess/`):
-
-```bash
-GITHUB_PAGES=true npm run build
 ```
