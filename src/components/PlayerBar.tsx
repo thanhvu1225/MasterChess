@@ -45,39 +45,41 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   const lowTime = clockSeconds !== undefined && clockSeconds < 20;
 
   return (
-    <div className="flex items-center justify-between gap-2 py-1.5 px-1 select-none">
+    <div className="flex items-center justify-between gap-2 py-1 sm:py-1.5 px-2 sm:px-1 select-none">
       {/* Left: Avatar + Name + Title + Captured Material */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <div
-          className={`w-9 h-9 rounded-md overflow-hidden shrink-0 flex items-center justify-center border ${
+          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-md overflow-hidden shrink-0 flex items-center justify-center border ${
             isWinner
               ? 'border-[#81b64c] ring-1 ring-[#81b64c]/60'
-              : 'border-[#3d3a36]'
+              : 'border-[#45423d]'
           } ${color === 'w' ? 'bg-[#e7e5e0] text-[#262421]' : 'bg-[#1c1a18] text-[#e7e5e0]'}`}
         >
           {avatar ? (
             <img src={avatar} alt={name} className="w-full h-full object-cover" />
           ) : (
-            <span className="text-lg font-bold leading-none">{color === 'w' ? '♔' : '♚'}</span>
+            <span className="text-base sm:text-lg font-bold leading-none">{color === 'w' ? '♔' : '♚'}</span>
           )}
         </div>
 
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             {title && (
-              <span className="px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide rounded bg-[#b33430] text-white leading-none">
+              <span className="px-1.5 py-0.5 text-[9.5px] sm:text-[10px] font-extrabold tracking-wide rounded bg-[#b33430] text-white leading-none shrink-0">
                 {title}
               </span>
             )}
-            <span className="font-bold text-sm sm:text-[15px] text-white truncate max-w-[160px] sm:max-w-[230px]">
+            <span className="font-bold text-[13px] sm:text-[15px] text-white truncate max-w-[130px] sm:max-w-[230px]">
               {name}
             </span>
             {rating && (
-              <span className="text-xs sm:text-[13px] font-medium text-[#a6a29c]">({rating})</span>
+              <span className="text-[11px] sm:text-[13px] font-medium text-[#a6a29c] shrink-0">
+                ({rating})
+              </span>
             )}
             {accuracy !== undefined && (
               <span
-                className={`ml-1 px-1.5 py-0.5 rounded text-[11px] font-bold font-mono-chess leading-none ${
+                className={`ml-0.5 px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-bold font-mono-chess leading-none shrink-0 ${
                   color === 'w'
                     ? 'bg-[#f0efec] text-[#262421]'
                     : 'bg-[#1b1917] text-[#f0efec] border border-[#4a4640]'
@@ -89,18 +91,18 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
           </div>
 
           {/* Captured Pieces & Material Advantage */}
-          <div className="flex items-center gap-0.5 min-h-[16px] text-[#b8b4ad]">
+          <div className="flex items-center gap-0.5 min-h-[14px] text-[#b8b4ad]">
             {capturedList.map((piece, idx) => (
               <span
                 key={`${piece}-${idx}`}
-                className="text-[13px] leading-none -mr-0.5 opacity-85"
+                className="text-[12px] sm:text-[13px] leading-none -mr-0.5 opacity-85"
                 style={{ color: color === 'w' ? '#9e9b95' : '#e5e2dc' }}
               >
                 {CAPTURED_UNICODE[piece] || ''}
               </span>
             ))}
             {advantage > 0 && (
-              <span className="ml-1.5 text-[11px] font-bold text-[#a6a29c] font-mono-chess">
+              <span className="ml-1 text-[10.5px] sm:text-[11px] font-bold text-[#a6a29c] font-mono-chess">
                 +{advantage}
               </span>
             )}
@@ -111,17 +113,17 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
       {/* Right: Digital Clock */}
       {hasClock && (
         <div
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-mono-chess text-sm sm:text-[15px] font-bold transition-colors shrink-0 ${
+          className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-md font-mono-chess text-xs sm:text-[15px] font-bold transition-colors shrink-0 ${
             isActiveTurn
               ? lowTime
                 ? 'bg-[#b33430] text-white shadow-sm'
                 : color === 'w'
                   ? 'bg-[#f3f2f0] text-[#1f1d1a] shadow-sm'
                   : 'bg-[#171513] text-white border border-[#5a5650] shadow-sm'
-              : 'bg-[#2b2926] text-[#8d8983] border border-[#383531]'
+              : 'bg-[#262421] text-[#8d8983] border border-[#383531]'
           }`}
         >
-          <Clock className="w-3.5 h-3.5 opacity-70" />
+          <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-70" />
           <span>{formatClockDisplay(clockSeconds, rawClock)}</span>
         </div>
       )}

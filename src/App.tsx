@@ -226,10 +226,10 @@ export function App() {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#262421] text-[#f3f2f0]">
+    <div className="min-h-screen flex flex-col bg-[#302e2b] text-[#f3f2f0]">
       {/* Sticky Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-[#383531] bg-[#211f1c]/95 backdrop-blur-md">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 border-b border-[#3a3733] bg-[#211f1c]/95 backdrop-blur-md">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Brand Logo + Navigation Tabs */}
           <div className="flex items-center gap-3 sm:gap-5">
             <button
@@ -239,17 +239,17 @@ export function App() {
                 setActiveGameIdx(-1);
                 setTopView('explorer');
               }}
-              className="flex items-center gap-2.5 group cursor-pointer shrink-0"
+              className="flex items-center gap-2 group cursor-pointer shrink-0"
             >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#81b64c] to-[#5d8a32] flex items-center justify-center shadow-[0_2px_0_#3f6120] group-hover:brightness-110 transition">
-                <Crown className="w-5 h-5 text-white" />
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-[#8cc453] to-[#5d8a32] flex items-center justify-center shadow-[0_2px_0_#3f6120] group-hover:brightness-110 transition">
+                <Crown className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
               </div>
               <div className="text-left">
-                <div className="text-base font-extrabold tracking-tight text-white leading-none">
+                <div className="text-[15px] sm:text-base font-extrabold tracking-tight text-white leading-none">
                   Master <span className="text-[#96bc4b]">Chess</span>
                 </div>
-                <div className="text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
-                  Game Review v1.6
+                <div className="text-[9.5px] sm:text-[10px] font-semibold text-[#8d8983] mt-0.5 tracking-wide uppercase">
+                  Game Review v1.7
                 </div>
               </div>
             </button>
@@ -315,38 +315,11 @@ export function App() {
           <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => {
-                setActiveGame(null);
-                setTopView(topView === 'sandbox' ? 'explorer' : 'sandbox');
-              }}
-              className="md:hidden p-2 rounded-lg bg-[#302e2b] border border-[#45423d] text-[#81b64c] cursor-pointer"
-              title={lang === 'vi' ? 'Bàn cờ tự do' : 'Sandbox'}
-            >
-              <Swords className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveGame(null);
-                refreshLibrary();
-                setTopView(topView === 'library' ? 'explorer' : 'library');
-              }}
-              className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#302e2b] border border-[#45423d] text-xs font-semibold text-[#e7e5e4] cursor-pointer"
-              title={lang === 'vi' ? 'Kho ván lưu' : 'Library'}
-            >
-              <Bookmark className="w-3.5 h-3.5 text-[#f7c631]" />
-              <span className="font-mono-chess">{savedLibrary.length}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setPgnModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-xs font-semibold text-[#e7e5e4] transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#302e2b] hover:bg-[#3d3a36] border border-[#45423d] text-xs font-semibold text-[#e7e5e4] transition cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-[#26c2a3]" />
-              <span className="hidden sm:inline">{t.pastePgnBtn}</span>
-              <span className="sm:hidden">PGN</span>
+              <span>{t.pastePgnBtn}</span>
             </button>
 
             <button
@@ -382,7 +355,7 @@ export function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">
+      <main className={`flex-1 ${!activeGame ? 'pb-20 md:pb-0' : ''}`}>
         {activeGame ? (
           <GameAnalysisView
             game={activeGame}
@@ -466,6 +439,63 @@ export function App() {
           />
         )}
       </main>
+
+      {/* Mobile App-Style Bottom Navigation Bar (hidden while inside Game Review Studio) */}
+      {!activeGame && (
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#211f1c]/98 backdrop-blur-md border-t border-[#3a3733] px-2 pt-1.5 safe-bottom shadow-[0_-6px_24px_rgba(0,0,0,0.4)]">
+          <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+            <button
+              type="button"
+              onClick={() => setTopView('explorer')}
+              className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[10.5px] font-bold gap-0.5 transition cursor-pointer ${
+                topView === 'explorer' ? 'text-[#96bc4b] bg-[#81b64c]/12' : 'text-[#9e9b95]'
+              }`}
+            >
+              <Search className="w-4.5 h-4.5" />
+              <span>{lang === 'vi' ? 'Tra cứu' : 'Explorer'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTopView('sandbox')}
+              className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-[10.5px] font-bold gap-0.5 transition cursor-pointer ${
+                topView === 'sandbox' ? 'text-[#96bc4b] bg-[#81b64c]/12' : 'text-[#9e9b95]'
+              }`}
+            >
+              <Swords className="w-4.5 h-4.5" />
+              <span>{lang === 'vi' ? 'Bàn cờ' : 'Sandbox'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                refreshLibrary();
+                setTopView('library');
+              }}
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[10.5px] font-bold gap-0.5 transition cursor-pointer ${
+                topView === 'library' ? 'text-[#f7c631] bg-[#f7c631]/12' : 'text-[#9e9b95]'
+              }`}
+            >
+              <Bookmark className="w-4.5 h-4.5" />
+              <span>{lang === 'vi' ? 'Kho lưu' : 'Library'}</span>
+              {savedLibrary.length > 0 && (
+                <span className="absolute top-1 right-4 px-1 rounded-full bg-[#81b64c] text-white text-[9px] font-mono-chess font-extrabold leading-tight">
+                  {savedLibrary.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPgnModalOpen(true)}
+              className="flex flex-col items-center justify-center py-1.5 rounded-xl text-[10.5px] font-bold gap-0.5 text-[#9e9b95] active:text-white transition cursor-pointer"
+            >
+              <FileText className="w-4.5 h-4.5 text-[#26c2a3]" />
+              <span>PGN</span>
+            </button>
+          </div>
+        </nav>
+      )}
 
       {/* Paste PGN Modal */}
       <PastePgnModal

@@ -332,7 +332,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   return (
     <div
       ref={boardRef}
-      className="relative aspect-square w-full select-none rounded-md overflow-hidden shadow-[0_12px_36px_rgba(0,0,0,0.45)] touch-none"
+      className="relative aspect-square w-full select-none rounded-none sm:rounded-[6px] overflow-hidden ring-1 ring-black/45 shadow-[0_12px_36px_rgba(0,0,0,0.45)] touch-none"
       onContextMenu={(e) => e.preventDefault()}
       onWheel={handleWheel}
       onPointerMove={handleBoardPointerMove}
@@ -424,7 +424,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
                 {/* Chess Piece */}
                 {piece && !isDraggingThis && (
-                  <div className="w-[88%] h-[88%] z-10 pointer-events-none transition-transform duration-100">
+                  <div className="w-[89%] h-[89%] z-10 pointer-events-none transition-transform duration-100 drop-shadow-[0_1.5px_1.5px_rgba(0,0,0,0.34)]">
                     <ChessPieceSvg color={piece.color} type={piece.type} />
                   </div>
                 )}

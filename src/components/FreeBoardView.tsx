@@ -290,28 +290,33 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
   }, [history, cursor]);
 
   return (
-    <div className="max-w-[1340px] mx-auto px-3 sm:px-5 py-5">
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_430px] gap-5 items-start">
+    <div className="max-w-[1340px] mx-auto px-0 sm:px-5 py-3 sm:py-5">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_430px] gap-4 sm:gap-5 items-start">
         {/* Left: Board + Eval Bar + Controls */}
         <div className="flex flex-col items-center">
-          <div className="w-full max-w-[660px] space-y-2.5">
-            <div className="flex items-center justify-between pl-10">
-              <div className="flex items-center gap-2">
-                <Swords className="w-4.5 h-4.5 text-[#81b64c]" />
-                <h1 className="text-base sm:text-lg font-extrabold text-white">
+          <div className="w-full max-w-[660px] space-y-2">
+            <div className="flex items-center justify-between gap-2 px-3 sm:px-0 lg:pl-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <Swords className="w-4.5 h-4.5 text-[#81b64c] shrink-0" />
+                <h1 className="text-sm sm:text-lg font-extrabold text-white truncate">
                   {lang === 'vi' ? 'Bàn cờ phân tích tự do' : 'Free Analysis Board'}
                 </h1>
               </div>
               {detectedOpening && (
-                <span className="text-xs px-2.5 py-1 rounded-lg bg-[#211f1c] border border-[#383531] text-[#c9a682] font-semibold">
+                <span className="text-[11px] sm:text-xs px-2 py-0.5 sm:py-1 rounded-lg bg-[#211f1c] border border-[#383531] text-[#c9a682] font-semibold truncate max-w-[180px] sm:max-w-[260px]">
                   {detectedOpening.eco} · {translateOpeningName(detectedOpening.name, lang)}
                 </span>
               )}
             </div>
 
+            {/* Mobile horizontal Eval Bar */}
+            <div className="lg:hidden px-2">
+              <EvalBar score={lines[0]?.score} orientation={orientation} layout="horizontal" />
+            </div>
+
             <div className="flex items-stretch gap-2">
-              <div className="flex">
-                <EvalBar score={lines[0]?.score} orientation={orientation} />
+              <div className="hidden lg:flex">
+                <EvalBar score={lines[0]?.score} orientation={orientation} layout="vertical" />
               </div>
               <div className="flex-1 min-w-0">
                 <ChessBoard
@@ -336,7 +341,7 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
             </div>
 
             {/* Sandbox Controls */}
-            <div className="pl-0 sm:pl-10 space-y-2">
+            <div className="px-2 sm:px-0 lg:pl-10 space-y-2">
               <div className="rounded-xl bg-[#211f1c] border border-[#383531] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
@@ -419,7 +424,7 @@ export const FreeBoardView: React.FC<FreeBoardViewProps> = ({
         </div>
 
         {/* Right: Stockfish Live MultiPV + Moves + FEN Setup + Presets */}
-        <aside className="rounded-2xl bg-[#262421] border border-[#3d3a36] shadow-xl overflow-hidden space-y-4 p-4">
+        <aside className="mx-2 sm:mx-0 rounded-2xl bg-[#262421] border border-[#3d3a36] shadow-xl overflow-hidden space-y-4 p-3.5 sm:p-4">
           {/* Stockfish Live MultiPV */}
           <div className="rounded-xl bg-[#1e1c1a] border border-[#383531] overflow-hidden">
             <div className="px-3 py-2 border-b border-[#2e2b27] flex items-center justify-between text-xs">

@@ -2,13 +2,16 @@
 
 @layer base {
   :root {
-    --chess-bg: #262421;
-    --chess-panel: #211f1c;
-    --chess-surface: #302e2b;
-    --chess-surface-hover: #3b3834;
+    --chess-canvas: #302e2b;
+    --chess-panel: #262421;
+    --chess-sidebar: #211f1c;
+    --chess-card: #1e1c1a;
+    --chess-surface: #383531;
+    --chess-surface-hover: #45413c;
     --chess-border: #3d3a36;
     --chess-green: #81b64c;
-    --chess-green-hover: #95cc5c;
+    --chess-green-hover: #95bb4a;
+    --chess-green-shadow: #45753c;
     --chess-text: #f3f2f0;
     --chess-muted: #a6a29c;
   }
@@ -16,21 +19,51 @@
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background-color: var(--chess-bg);
+    background-color: var(--chess-canvas);
     color: var(--chess-text);
+    -webkit-tap-highlight-color: transparent;
   }
 
   .font-mono-chess {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
   }
+}
+
+/* Chess.com signature 3D primary green CTA */
+.chess-btn-green {
+  background: linear-gradient(180deg, #8cc453 0%, #7aa944 100%);
+  box-shadow: 0 3px 0 #45753c, 0 4px 10px rgba(0, 0, 0, 0.28);
+  transition: transform 0.08s ease, filter 0.12s ease, box-shadow 0.08s ease;
+}
+.chess-btn-green:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+.chess-btn-green:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #45753c;
+}
+
+/* Hide scrollbars cleanly for mobile horizontal chip strips & move ribbons */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Safe area bottom padding for notched mobile devices */
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 /* Custom sleek dark scrollbar matching Chess.com */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -38,12 +71,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #46433e;
+  background: #484540;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #5c5851;
+  background: #615d56;
 }
 
 /* Smooth board badge pop-in */
