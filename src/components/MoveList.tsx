@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { BookOpen } from 'lucide-react';
 import type { AnalyzedMove, ParsedMove } from '../types/chess';
 import { CLASSIFICATION_META } from '../utils/i18n';
+import { groupFullMoves } from '../utils/pgnParser';
 import { ClassificationBadge } from './ClassificationBadge';
 
 interface MoveListProps {
@@ -27,15 +28,7 @@ export const MoveList: React.FC<MoveListProps> = ({
     activeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [currentPly]);
 
-  // Group into pairs: [whiteMove, blackMove?]
-  const rows: Array<{ moveNumber: number; white: ParsedMove; black?: ParsedMove }> = [];
-  for (let i = 0; i < moves.length; i += 2) {
-    rows.push({
-      moveNumber: moves[i].moveNumber,
-      white: moves[i],
-      black: moves[i + 1],
-    });
-  }
+  const rows = groupFullMoves(moves);
 
   const maxTimeSpent = Math.max(
     1,
@@ -120,8 +113,8 @@ export const MoveList: React.FC<MoveListProps> = ({
             <span className="text-center font-mono-chess text-[11px] font-semibold text-[#78746d] select-none">
               {row.moveNumber}.
             </span>
-            {renderCell(row.white)}
-            {renderCell(row.black)}
+            {renderCell(row.w)}
+            {renderCell(row.b)}
           </div>
         ))}
       </div>

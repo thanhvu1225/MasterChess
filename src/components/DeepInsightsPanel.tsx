@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { Activity, Clock, Download, Flame, Zap } from 'lucide-react';
-import type { AnalyzedMove, EvalScore, GameReviewResult, Language, ParsedGame } from '../types/chess';
+import type { EvalScore, GameReviewResult, Language, ParsedGame } from '../types/chess';
 import { formatEval } from '../engine/gameReviewer';
 import { downloadAnnotatedPgn } from '../utils/annotatedPgn';
+import { groupFullMoves } from '../utils/pgnParser';
 import { ClassificationBadge } from './ClassificationBadge';
 
 interface DeepInsightsPanelProps {
@@ -86,14 +87,7 @@ export const DeepInsightsPanel: React.FC<DeepInsightsPanelProps> = ({
     const hasClocks = timedMoves.length >= 4;
     const maxSpent = Math.max(5, ...timedMoves.map((m) => m.timeSpentSec || 0));
 
-    const movePairs: Array<{ moveNumber: number; w?: AnalyzedMove; b?: AnalyzedMove }> = [];
-    for (let i = 0; i < moves.length; i += 2) {
-      movePairs.push({
-        moveNumber: moves[i].moveNumber,
-        w: moves[i],
-        b: moves[i + 1],
-      });
-    }
+    const movePairs = groupFullMoves(moves);
 
     return {
       wAcpl: calcAcpl('w'),
@@ -273,7 +267,7 @@ export const DeepInsightsPanel: React.FC<DeepInsightsPanelProps> = ({
                       className="flex-1 flex items-end cursor-pointer group"
                       title={
                         pair.w
-                          ? `${pair.moveNumber}. ${pair.w.san} (${wSpent.toFixed(1)}s)`
+                          ? `${pair.moveNumber}. ${pair.w.san}${pair.w.timeSpentSec !== undefined ? ` (${wSpent.toFixed(1)}s)` : ''}`
                           : undefined
                       }
                     >
@@ -299,7 +293,7 @@ export const DeepInsightsPanel: React.FC<DeepInsightsPanelProps> = ({
                       className="flex-1 flex items-start cursor-pointer group"
                       title={
                         pair.b
-                          ? `${pair.moveNumber}... ${pair.b.san} (${bSpent.toFixed(1)}s)`
+                          ? `${pair.moveNumber}... ${pair.b.san}${pair.b.timeSpentSec !== undefined ? ` (${bSpent.toFixed(1)}s)` : ''}`
                           : undefined
                       }
                     >

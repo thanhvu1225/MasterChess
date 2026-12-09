@@ -398,7 +398,9 @@ export function App() {
             onRefresh={refreshLibrary}
             onOpenGame={(g) => {
               setActiveGameIdx(-1);
-              setActiveGame(g);
+              // Recover move numbers and clocks from the original PGN in older records.
+              const parsed = parsePgnGame(g.pgn, { timeControl: g.timeControl });
+              setActiveGame(parsed ? { ...g, moves: parsed.moves } : g);
             }}
             onOpenPgnModal={() => setPgnModalOpen(true)}
           />

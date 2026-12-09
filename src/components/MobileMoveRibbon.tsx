@@ -77,9 +77,9 @@ export const MobileMoveRibbon: React.FC<MobileMoveRibbonProps> = ({
                   : 'bg-[#2a2825] text-[#e2dfda] active:bg-[#3b3834]'
               }`}
             >
-              {m.color === 'w' && (
+              {(m.color === 'w' || m.ply === 1) && (
                 <span className={`text-[10px] ${isActive ? 'text-white/80' : 'text-[#8d8983]'}`}>
-                  {m.moveNumber}.
+                  {m.moveNumber}{m.color === 'w' ? '.' : '...'}
                 </span>
               )}
               {analyzed && <ClassificationBadge classification={analyzed.classification} size="xs" />}

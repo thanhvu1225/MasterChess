@@ -9,6 +9,7 @@
     "dev": "vite",
     "prebuild": "node scripts/copy-stockfish.mjs",
     "build": "tsc -b && vite build",
+    "test": "node --test",
     "preview": "vite preview",
     "prepare-engine": "node scripts/copy-stockfish.mjs"
   },

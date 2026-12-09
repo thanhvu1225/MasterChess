@@ -200,8 +200,10 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
 
       if (!forceRefresh) {
         const cached = getCachedReview(game.id, targetDepth);
-        if (cached) {
-          setReview(cached);
+        if (cached && cached.moves.length === game.moves.length &&
+            cached.moves.every((m, i) => m.fenAfter === game.moves[i].fenAfter)) {
+          // Reuse the engine results with timing from the current PGN.
+          setReview({ ...cached, moves: cached.moves.map((m, i) => ({ ...m, ...game.moves[i] })) });
           setIsAnalyzing(false);
           setProgress(null);
           setAnalysisError(null);
@@ -374,10 +376,8 @@ export const GameAnalysisView: React.FC<GameAnalysisViewProps> = ({
     let bClock: { sec?: number; raw?: string } = {};
     for (let i = 0; i < refPly && i < game.moves.length; i++) {
       const m = game.moves[i];
-      if (m.clock !== undefined) {
-        if (m.color === 'w') wClock = { sec: m.clockSeconds, raw: m.clock };
-        else bClock = { sec: m.clockSeconds, raw: m.clock };
-      }
+      if (m.color === 'w') wClock = { sec: m.clockSeconds, raw: m.clock };
+      else bClock = { sec: m.clockSeconds, raw: m.clock };
     }
     return { w: wClock, b: bClock };
   }, [currentPly, inVariation, variationBasePly, game.moves]);

@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, DEFAULT_POSITION } from 'chess.js';
 import type { CapturedPieces, ChessComGame, ParsedGame, ParsedMove } from '../types/chess';
 import { detectGameOpening, parseEcoUrlName } from '../data/openings';
 
@@ -20,6 +20,19 @@ const START_COUNTS: Record<string, number> = {
 };
 
 const PIECE_SORT_ORDER = ['q', 'r', 'b', 'n', 'p'];
+
+export function groupFullMoves<T extends ParsedMove>(moves: T[]) {
+  const rows: Array<{ moveNumber: number; w?: T; b?: T }> = [];
+  for (const move of moves) {
+    let row = rows.at(-1);
+    if (row?.moveNumber !== move.moveNumber) {
+      row = { moveNumber: move.moveNumber };
+      rows.push(row);
+    }
+    row[move.color] = move;
+  }
+  return rows;
+}
 
 export function computeCapturedFromFen(fen: string): CapturedPieces {
   const boardPart = fen.split(' ')[0];
@@ -93,22 +106,6 @@ export function formatClockDisplay(seconds?: number, rawClock?: string): string 
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-/**
- * Extract [%clk H:MM:SS.d] annotations in exact move order from raw Chess.com PGN
- */
-function extractClocksFromPgn(pgn: string): (string | undefined)[] {
-  // Strip header tags first
-  const body = pgn.replace(/^\[[^\]]*\]\s*$/gm, '').trim();
-  const clocks: (string | undefined)[] = [];
-  // Split around comment blocks while tracking SAN tokens
-  const regex = /\{\s*\[%clk\s+([0-9:.]+)\][^}]*\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(body)) !== null) {
-    clocks.push(match[1]);
-  }
-  return clocks;
-}
-
 function hashString(input: string): string {
   let hash = 2166136261;
   for (let i = 0; i < input.length; i++) {
@@ -129,6 +126,7 @@ export function parsePgnGame(
   pgn: string,
   extra?: {
     chessComGame?: ChessComGame;
+    timeControl?: string;
     perspectiveUsername?: string;
     playerAvatar?: string;
     playerTitle?: string;
@@ -156,54 +154,43 @@ export function parsePgnGame(
   const verboseMoves = chess.history({ verbose: true });
   if (verboseMoves.length === 0) return null;
 
-  const clocks = extractClocksFromPgn(pgn);
-  const initialFen = headers.FEN || 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-
-  const replay = new Chess(initialFen);
+  const clocks = new Map<string, string>();
+  if (pgn.includes('[%clk')) {
+    for (const { fen, comment } of chess.getComments()) {
+      const match = /\[%clk\s+(\d+(?::\d+){0,2}(?:\.\d+)?)\s*\]/.exec(comment);
+      if (match) clocks.set(fen, match[1]);
+    }
+  }
+  const initialFen = verboseMoves[0].before;
   const parsedMoves: ParsedMove[] = [];
   const fensAfter: string[] = [];
 
   // Parse time control base+increment to compute time spent per move
-  const tcRaw = extra?.chessComGame?.time_control || headers.TimeControl || '';
+  const tcRaw = extra?.chessComGame?.time_control || extra?.timeControl || headers.TimeControl || '';
   const tcParts = tcRaw.split('+').map(Number);
   const baseSec = !Number.isNaN(tcParts[0]) && tcParts[0] > 0 ? tcParts[0] : undefined;
   const incSec = !Number.isNaN(tcParts[1]) && tcParts[1] >= 0 ? tcParts[1] : 0;
 
-  let prevWhiteClock = baseSec;
-  let prevBlackClock = baseSec;
+  const startingClock = initialFen === DEFAULT_POSITION ? baseSec : undefined;
+  const previousClock = { w: startingClock, b: startingClock };
 
   for (let i = 0; i < verboseMoves.length; i++) {
     const m = verboseMoves[i];
-    const fenBefore = replay.fen();
-    replay.move({
-      from: m.from,
-      to: m.to,
-      promotion: m.promotion,
-    });
-    const fenAfter = replay.fen();
+    const fenBefore = m.before;
+    const fenAfter = m.after;
     fensAfter.push(fenAfter);
 
-    const rawClock = clocks[i];
+    const rawClock = clocks.get(fenAfter);
     const clockSec = parseClockToSeconds(rawClock);
-    let timeSpentSec: number | undefined;
-
-    if (clockSec !== undefined) {
-      if (m.color === 'w') {
-        if (prevWhiteClock !== undefined) {
-          timeSpentSec = Math.max(0, Number((prevWhiteClock + (i >= 2 ? incSec : 0) - clockSec).toFixed(1)));
-        }
-        prevWhiteClock = clockSec;
-      } else {
-        if (prevBlackClock !== undefined) {
-          timeSpentSec = Math.max(0, Number((prevBlackClock + (i >= 2 ? incSec : 0) - clockSec).toFixed(1)));
-        }
-        prevBlackClock = clockSec;
-      }
-    }
+    const previous = previousClock[m.color];
+    const timeSpentSec = previous !== undefined && clockSec !== undefined
+      ? Math.max(0, Number((previous + (i >= 2 ? incSec : 0) - clockSec).toFixed(1)))
+      : undefined;
+    previousClock[m.color] = clockSec;
 
     parsedMoves.push({
       ply: i + 1,
-      moveNumber: Math.floor(i / 2) + 1,
+      moveNumber: Number(fenBefore.split(' ')[5]),
       color: m.color,
       san: m.san,
       uci: `${m.from}${m.to}${m.promotion || ''}`,
